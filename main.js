@@ -1,0 +1,2221 @@
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import { EffectComposer } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js';
+import { OutlinePass } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutlinePass.js';
+import { ShaderPass } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/ShaderPass.js';
+
+// =====================================
+// 기본 설정
+// =====================================
+
+const DEBUG_DISABLE_RUNNER = false;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050608);
+scene.fog = new THREE.FogExp2(0x050608, 0.035);
+
+const camera = new THREE.PerspectiveCamera(
+    75,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    100
+);
+
+camera.position.set(0, 1.65, 5);
+camera.rotation.order = 'YXZ';
+
+const renderer = new THREE.WebGLRenderer({
+    antialias: true
+});
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+document.getElementById('game').prepend(renderer.domElement);
+
+// =====================================
+// POST PROCESSING
+// =====================================
+
+const composer = new EffectComposer(renderer);
+
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+
+const anxietyPass = new ShaderPass({
+    uniforms: {
+        tDiffuse: { value: null },
+        anxiety: { value: 0 }
+    },
+
+    vertexShader: `
+        varying vec2 vUv;
+
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix *
+                modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+
+    fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float anxiety;
+
+        varying vec2 vUv;
+
+        void main() {
+    vec4 color = texture2D(tDiffuse, vUv);
+
+    // 밝기와 채도 계산
+    float luminance = dot(
+        color.rgb,
+        vec3(0.299, 0.587, 0.114)
+    );
+
+    // 불안도가 높아질수록 채도 감소
+    vec3 grayscale = vec3(luminance);
+
+    color.rgb = mix(
+        color.rgb,
+        grayscale,
+        anxiety * 0.95
+    );
+
+    // 불안도가 높아질수록 점진적으로 어두워짐
+    float darkness = anxiety * 0.25;
+
+    color.rgb *= (1.0 - darkness);
+
+    gl_FragColor = color;
+}
+    `
+});
+
+composer.addPass(anxietyPass);
+
+
+
+// 흰색 윤곽선
+const outlinePass = new OutlinePass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    scene,
+    camera
+);
+
+outlinePass.edgeStrength = 5.0;
+outlinePass.edgeGlow = 0.0;
+outlinePass.edgeThickness = 2.5;
+outlinePass.pulsePeriod = 0;
+
+outlinePass.visibleEdgeColor.set(0xffffff);
+outlinePass.hiddenEdgeColor.set(0x000000);
+
+// Apply outlines last so their white edge color is not desaturated.
+composer.addPass(outlinePass);
+
+
+
+// =====================================
+// 조명
+// =====================================
+
+const ambient = new THREE.AmbientLight(0x263044, 0.22);
+scene.add(ambient);
+
+const moonLight = new THREE.DirectionalLight(0x8296bd, 0.65);
+moonLight.position.set(-5, 7, -3);
+moonLight.castShadow = true;
+moonLight.shadow.mapSize.set(2048, 2048);
+scene.add(moonLight);
+
+// 손전등
+const flashlight = new THREE.SpotLight(
+    0xffe8c2,
+    30,
+    45,
+    Math.PI / 3,
+    0.35,
+    1.0
+);
+
+flashlight.castShadow = true;
+flashlight.shadow.mapSize.set(1024, 1024);
+flashlight.position.copy(camera.position);
+scene.add(flashlight);
+scene.add(flashlight.target);
+
+let flashlightOn = true;
+
+// =====================================
+// AUDIO SYSTEM
+// =====================================
+
+const audioListener = new THREE.AudioListener();
+camera.add(audioListener);
+
+const audioLoader = new THREE.AudioLoader();
+
+// 중앙 경고음
+const warningAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/a90-safe.mp3',
+    (buffer) => {
+        warningAudio.setBuffer(buffer);
+        warningAudio.setVolume(0.8);
+    }
+);
+
+// RUNNER 발소리
+const runnerAudio = new THREE.PositionalAudio(audioListener);
+
+audioLoader.load(
+    'assets/audio/fnaf-running.mp3',
+    (buffer) => {
+        runnerAudio.setBuffer(buffer);
+        runnerAudio.setLoop(true);
+        runnerAudio.setVolume(0.9);
+        runnerAudio.setRefDistance(3);
+        runnerAudio.setMaxDistance(35);
+        runnerAudio.setRolloffFactor(1.5);
+    }
+);
+
+// 점프스케어 사운드
+const jumpscareAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/a90-attack.mp3',
+    (buffer) => {
+        jumpscareAudio.setBuffer(buffer);
+        jumpscareAudio.setVolume(1.0);
+    }
+);
+
+// WATCHER 전용 점프스케어 사운드
+const watcherJumpscareAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/doors-glitch-jumpscare.mp3',
+    (buffer) => {
+        watcherJumpscareAudio.setBuffer(buffer);
+        watcherJumpscareAudio.setVolume(1.0);
+    }
+);
+
+// GAME OVER 사운드
+const gameOverAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/pvz-game-over-sound.mp3',
+    (buffer) => {
+        gameOverAudio.setBuffer(buffer);
+        gameOverAudio.setVolume(1.0);
+    }
+);
+
+
+// =====================================
+// 불안도 시스템
+// =====================================
+
+let gameOver = false;
+let anxiety = 0;
+const maxAnxiety = 100;
+
+let anxietyIncreaseRate = 2;
+
+let isReading = false;
+const BOOK_ANXIETY_RECOVERY_RATE = 2;
+
+flashlight.visible = true;
+
+// =====================================
+// 재질
+// =====================================
+
+const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x34363a,
+    roughness: 0.95
+});
+
+const floorMat = new THREE.MeshStandardMaterial({
+    color: 0x292724,
+    roughness: 0.9
+});
+
+const woodMat = new THREE.MeshStandardMaterial({
+    color: 0x59402c,
+    roughness: 0.8
+});
+
+const darkWoodMat = new THREE.MeshStandardMaterial({
+    color: 0x30251e,
+    roughness: 0.9
+});
+
+const metalMat = new THREE.MeshStandardMaterial({
+    color: 0x35383c,
+    metalness: 0.65,
+    roughness: 0.55
+});
+
+const boardMat = new THREE.MeshStandardMaterial({
+    color: 0x101c1a,
+    roughness: 0.95
+});
+
+const windowMat = new THREE.MeshStandardMaterial({
+    color: 0x101b30,
+    emissive: 0x101b30,
+    emissiveIntensity: 0.3
+});
+
+// =====================================
+// 3D 오브젝트 생성 도구
+// =====================================
+
+function box(w, h, d, material, x, y, z) {
+    const geometry = new THREE.BoxGeometry(w, h, d);
+    const mesh = new THREE.Mesh(geometry, material);
+
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    scene.add(mesh);
+    return mesh;
+}
+
+// =====================================
+// 교실 구조
+// =====================================
+
+// 바닥
+box(12, 0.25, 14, floorMat, 0, -0.15, 0);
+
+// 천장
+box(12, 0.2, 14, wallMat, 0, 4, 0);
+
+// 앞쪽 벽
+box(12, 4, 0.25, wallMat, 0, 2, -7);
+
+// 뒤쪽 벽
+box(12, 4, 0.25, wallMat, 0, 2, 7);
+
+// 왼쪽 벽 - 출입구 공간 확보
+box(0.25, 4, 7, wallMat, -6, 2, -3.5);
+box(0.25, 4, 4, wallMat, -6, 2, 5);
+
+// 출입구 위쪽 벽
+box(0.25, 1.2, 3, wallMat, -6, 3.4, 0.5);
+
+// 오른쪽 벽 - 출입구 공간 확보
+box(0.25, 4, 7, wallMat, 6, 2, -3.5);
+box(0.25, 4, 4, wallMat, 6, 2, 5);
+
+// 출입구 위쪽 벽
+box(0.25, 1.2, 3, wallMat, 6, 3.4, 0.5);
+
+
+
+
+
+
+// =====================================
+// 오른쪽 복도
+// =====================================
+
+const corridorFloorMat = new THREE.MeshStandardMaterial({
+    color: 0x242321,
+    roughness: 0.95
+});
+
+const corridorWallMat = new THREE.MeshStandardMaterial({
+    color: 0x292a2d,
+    roughness: 0.95
+});
+
+// 복도 바닥
+box(22, 0.25, 3, corridorFloorMat, 17.1, -0.15, 1.5);
+
+// 복도 천장
+box(22, 0.2, 3, corridorWallMat, 17.1, 4, 1.5);
+
+// 복도 양쪽 벽
+box(22, 4, 0.2, corridorWallMat, 17.1, 2, -0.1);
+box(22, 4, 0.2, corridorWallMat, 17.1, 2, 3.1);
+
+// 복도 끝 벽
+box(0.2, 4, 3.2, corridorWallMat, 28.1, 2, 1.5);
+
+// 복도 조명
+const corridorLights = [];
+const lightPositions = [9, 14, 19, 24];
+
+for (let i = 0; i < lightPositions.length; i++) {
+    const light = new THREE.PointLight(
+        0x9aa9c5,
+        2.0,
+        7
+    );
+
+    light.position.set(lightPositions[i], 3.3, 1.5);
+
+    scene.add(light);
+    corridorLights.push(light);
+}
+
+
+
+
+
+
+
+// =====================================
+// 왼쪽 복도
+// =====================================
+
+// 복도 바닥
+box(22, 0.25, 3, corridorFloorMat, -17.1, -0.15, 1.5);
+
+// 복도 천장
+box(22, 0.2, 3, corridorWallMat, -17.1, 4, 1.5);
+
+// 복도 양쪽 벽
+box(22, 4, 0.2, corridorWallMat, -17.1, 2, -0.1);
+box(22, 4, 0.2, corridorWallMat, -17.1, 2, 3.1);
+
+// 복도 끝 벽
+box(0.2, 4, 3.2, corridorWallMat, -28.1, 2, 1.5);
+
+// 복도 조명
+const leftCorridorLights = [];
+const leftLightPositions = [-9, -14, -19, -24];
+
+for (let i = 0; i < leftLightPositions.length; i++) {
+    const light = new THREE.PointLight(
+        0x9aa9c5,
+        2.0,
+        7
+    );
+
+    light.position.set(leftLightPositions[i], 3.3, 1.5);
+
+    scene.add(light);
+    leftCorridorLights.push(light);
+}
+
+// =====================================
+// 불안도 기반 복도 조명
+// =====================================
+
+function updateCorridorLights(delta) {
+    const anxietyRatio = anxiety / maxAnxiety;
+
+    corridorLights.forEach((light, index) => {
+        // 불안도가 높을수록 깜빡임 발생 확률 증가
+        const flickerChance = anxietyRatio * 0.04;
+
+        if (Math.random() < flickerChance) {
+            light.intensity = Math.random() * 0.15;
+        }
+
+        // 불안도가 낮을 때는 안정적으로 복구
+        else {
+            const targetIntensity = 2.0 - anxietyRatio * 0.8;
+
+            light.intensity = THREE.MathUtils.lerp(
+                light.intensity,
+                targetIntensity,
+                delta * 3
+            );
+        }
+    });
+
+    // 왼쪽 복도 조명
+    leftCorridorLights.forEach((light) => {
+        const flickerChance = anxietyRatio * 0.04;
+
+        if (Math.random() < flickerChance) {
+            light.intensity = Math.random() * 0.15;
+        } else {
+            const targetIntensity = 2.0 - anxietyRatio * 0.8;
+
+            light.intensity = THREE.MathUtils.lerp(
+                light.intensity,
+                targetIntensity,
+                delta * 3
+            );
+        }
+    });
+}
+
+
+
+ 
+
+
+
+
+// =====================================
+// 칠판
+// =====================================
+
+box(4.8, 1.65, 0.12, darkWoodMat, 0, 2.55, -6.82);
+box(4.55, 1.42, 0.04, boardMat, 0, 2.58, -6.73);
+box(4.8, 0.08, 0.2, metalMat, 0, 1.7, -6.7);
+
+// 교탁
+box(1.5, 0.12, 0.85, woodMat, 0, 0.85, -5.5);
+box(1.35, 0.7, 0.72, darkWoodMat, 0, 0.45, -5.5);
+
+
+// =====================================
+// BIBLE BOOK MODEL
+// =====================================
+
+const bookRoot = new THREE.Group();
+
+const bookCoverMat = new THREE.MeshStandardMaterial({
+    color: 0x24130e,
+    roughness: 0.95
+});
+
+const bookPageMat = new THREE.MeshStandardMaterial({
+    color: 0xc9b994,
+    roughness: 1
+});
+
+const bookSpineMat = new THREE.MeshStandardMaterial({
+    color: 0x100906,
+    roughness: 1
+});
+
+// 교탁 상판 위에 배치
+bookRoot.position.set(0, 0.91, -5.5);
+
+// 표지
+const bookCover = new THREE.Mesh(
+    new THREE.BoxGeometry(0.98, 0.07, 0.68),
+    bookCoverMat
+);
+bookCover.position.y = 0.035;
+bookRoot.add(bookCover);
+
+// 페이지
+const leftPage = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.025, 0.59),
+    bookPageMat
+);
+leftPage.position.set(-0.23, 0.084, 0);
+bookRoot.add(leftPage);
+
+const rightPage = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.025, 0.59),
+    bookPageMat
+);
+rightPage.position.set(0.23, 0.084, 0);
+bookRoot.add(rightPage);
+
+// 책등
+const spine = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.075, 0.68),
+    bookSpineMat
+);
+spine.position.set(0, 0.04, 0);
+bookRoot.add(spine);
+
+// 클릭 판정용 목록
+const bookMeshes = [
+    bookCover,
+    leftPage,
+    rightPage,
+    spine
+];
+
+bookMeshes.forEach(mesh => {
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+});
+
+scene.add(bookRoot);
+
+
+// =====================================
+// 창문
+// =====================================
+
+for (let i = 0; i < 3; i++) {
+    const x = -4.5 + i * 1.5;
+
+    box(1.25, 1.8, 0.1, metalMat, x, 2.55, -6.82);
+    box(1.1, 1.65, 0.04, windowMat, x, 2.55, -6.74);
+
+    box(0.05, 1.8, 0.08, metalMat, x, 2.55, -6.68);
+}
+
+// =====================================
+// 오른쪽 출입문
+// =====================================
+
+
+// 문틀
+box(0.12, 2.8, 0.12, darkWoodMat, 6, 1.4, 0.06);
+box(0.12, 2.8, 0.12, darkWoodMat, 6, 1.4, 2.94);
+box(0.12, 0.12, 3, darkWoodMat, 6, 2.8, 1.5);
+
+
+// =====================================
+// 왼쪽 출입문
+// =====================================
+
+// 문틀
+box(0.12, 2.8, 0.12, darkWoodMat, -6, 1.4, 0.06);
+box(0.12, 2.8, 0.12, darkWoodMat, -6, 1.4, 2.94);
+box(0.12, 0.12, 3, darkWoodMat, -6, 2.8, 1.5);
+
+
+// =====================================
+// 책상과 의자
+// =====================================
+
+function createDesk(x, z) {
+    // 책상 다리
+    for (const dx of [-0.48, 0.48]) {
+        for (const dz of [-0.3, 0.3]) {
+            box(0.055, 0.72, 0.055, metalMat,
+                x + dx, 0.36, z + dz);
+        }
+    }
+
+    // 책상 상판
+    box(1.15, 0.09, 0.8, woodMat, x, 0.76, z);
+
+    // 책상 앞면
+    box(1.05, 0.28, 0.045, darkWoodMat,
+        x, 0.57, z - 0.35);
+
+    // 의자 다리
+    for (const dx of [-0.2, 0.2]) {
+        for (const dz of [-0.2, 0.2]) {
+            box(0.04, 0.42, 0.04, metalMat,
+                x + dx, 0.21, z + 0.95 + dz);
+        }
+    }
+
+    // 의자 좌판과 등받이
+    box(0.5, 0.07, 0.5, darkWoodMat,
+        x, 0.45, z + 0.95);
+
+    box(0.5, 0.65, 0.07, woodMat,
+        x, 0.78, z + 1.18);
+}
+
+// 4열 책상 배치
+for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+        const x = -3.8 + col * 2.5;
+        const z = -2.8 + row * 2.5;
+
+        createDesk(x, z);
+    }
+}
+
+// =====================================
+// 사물함
+// =====================================
+
+for (let i = 0; i < 5; i++) {
+    const z = -3.5 + i * 1.4;
+
+    box(0.75, 1.5, 0.7, metalMat, -5.55, 0.85, z);
+    box(0.04, 1.3, 0.03, darkWoodMat, -5.13, 0.85, z);
+}
+
+
+// =====================================
+// RUNNER MODEL - HUMANOID HORROR
+// =====================================
+
+const runner = new THREE.Group();
+
+// 재질
+const runnerSkin = new THREE.MeshStandardMaterial({
+    color: 0x160909,
+    roughness: 1,
+    metalness: 0
+});
+
+const runnerDark = new THREE.MeshStandardMaterial({
+    color: 0x030303,
+    roughness: 1
+});
+
+const runnerEye = new THREE.MeshStandardMaterial({
+    color: 0x8b0000,
+    emissive: 0xff0000,
+    emissiveIntensity: 2.5
+});
+
+// 관절 생성
+function createJoint(radius, material, parent, position) {
+    const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 10, 8),
+        material
+    );
+
+    mesh.position.copy(position);
+    mesh.castShadow = true;
+    parent.add(mesh);
+
+    return mesh;
+}
+
+// 긴 신체 부위 생성
+function createLimb(length, radius, material, parent) {
+    const pivot = new THREE.Group();
+    parent.add(pivot);
+
+    const mesh = new THREE.Mesh(
+        new THREE.CapsuleGeometry(radius, length, 3, 8),
+        material
+    );
+
+    mesh.position.y = -length * 0.5;
+    mesh.castShadow = true;
+    pivot.add(mesh);
+
+    return pivot;
+}
+
+// 몸통
+const torso = new THREE.Group();
+runner.add(torso);
+
+const torsoMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.17, 0.34, 1.35, 9),
+    runnerSkin
+);
+
+torsoMesh.position.y = 1.35;
+torsoMesh.rotation.z = 0.2;
+torsoMesh.castShadow = true;
+torso.add(torsoMesh);
+
+// 목
+const neck = new THREE.Group();
+neck.position.set(0, 2.0, 0);
+runner.add(neck);
+
+const neckMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.14, 0.45, 8),
+    runnerSkin
+);
+
+neckMesh.position.y = 0.15;
+neckMesh.rotation.z = -0.25;
+neck.add(neckMesh);
+
+// 머리
+const head = new THREE.Group();
+head.position.set(0, 2.35, -0.05);
+neck.add(head);
+
+const headMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.27, 12, 10),
+    runnerSkin
+);
+
+headMesh.scale.set(0.85, 1.25, 0.8);
+headMesh.castShadow = true;
+head.add(headMesh);
+
+// 얼굴의 어두운 부분
+const face = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 10, 8),
+    runnerDark
+);
+
+face.scale.set(0.9, 0.85, 0.3);
+face.position.set(0, -0.02, -0.19);
+head.add(face);
+
+// 눈
+const eyes = [];
+
+for (const x of [-0.105, 0.105]) {
+    const eye = new THREE.Mesh(
+        new THREE.SphereGeometry(0.035, 8, 8),
+        runnerEye
+    );
+
+    eye.position.set(x, 0.035, -0.245);
+    head.add(eye);
+    eyes.push(eye);
+}
+
+// 팔
+const arms = [];
+
+for (const side of [-1, 1]) {
+    const shoulder = new THREE.Group();
+
+    shoulder.position.set(side * 0.3, 1.85, 0);
+    runner.add(shoulder);
+
+    createJoint(0.15, runnerSkin, shoulder, new THREE.Vector3());
+
+    const upperArm = createLimb(
+        0.85, 0.105, runnerSkin, shoulder
+    );
+
+    upperArm.position.y = -0.05;
+
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.85;
+    shoulder.add(elbow);
+
+    createJoint(0.11, runnerSkin, elbow, new THREE.Vector3());
+
+    const lowerArm = createLimb(
+        0.85, 0.075, runnerSkin, elbow
+    );
+
+    lowerArm.position.y = -0.05;
+
+    // 손
+    const hand = new THREE.Mesh(
+        new THREE.SphereGeometry(0.12, 8, 8),
+        runnerDark
+    );
+
+    hand.position.y = -0.85;
+    elbow.add(hand);
+
+    arms.push({ shoulder, elbow, side });
+}
+
+// 다리
+const legs = [];
+
+for (const side of [-1, 1]) {
+    const hip = new THREE.Group();
+
+    hip.position.set(side * 0.18, 0.85, 0);
+    runner.add(hip);
+
+    const upperLeg = createLimb(
+        0.95, 0.13, runnerSkin, hip
+    );
+
+    const knee = new THREE.Group();
+    knee.position.y = -0.95;
+    hip.add(knee);
+
+    createJoint(0.12, runnerSkin, knee, new THREE.Vector3());
+
+    const lowerLeg = createLimb(
+        0.95, 0.09, runnerSkin, knee
+    );
+
+    // 발
+    const foot = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, 0.15, 0.38),
+        runnerDark
+    );
+
+    foot.position.set(0, -0.95, -0.08);
+    knee.add(foot);
+
+    legs.push({ hip, knee, side });
+}
+
+runner.add(runnerAudio);
+runner.visible = false;
+scene.add(runner);
+
+
+// =====================================
+// WATCHER MODEL
+// =====================================
+
+const watcher = new THREE.Group();
+
+const watcherMeshes = [];
+
+const watcherSkin = new THREE.MeshStandardMaterial({
+    color: 0x08090b,
+    roughness: 1
+});
+
+const watcherFaceMat = new THREE.MeshStandardMaterial({
+    color: 0x010101,
+    roughness: 1
+});
+
+const watcherEyeMat = new THREE.MeshStandardMaterial({
+    color: 0xbfc8cf,
+    emissive: 0x8fa6bd,
+    emissiveIntensity: 1.5
+});
+
+function watcherMesh(geometry, material, parent, x, y, z) {
+    const mesh = new THREE.Mesh(geometry, material);
+
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+
+    parent.add(mesh);
+    watcherMeshes.push(mesh);
+
+    return mesh;
+}
+
+// 몸통
+watcherMesh(
+    new THREE.CapsuleGeometry(0.23, 1.15, 5, 8),
+    watcherSkin,
+    watcher,
+    0, 1.35, 0
+);
+
+// 머리
+const watcherHead = new THREE.Group();
+watcherHead.position.set(0, 2.25, 0);
+watcher.add(watcherHead);
+
+watcherMesh(
+    new THREE.SphereGeometry(0.25, 12, 10),
+    watcherSkin,
+    watcherHead,
+    0, 0, 0
+);
+
+// 얼굴
+watcherMesh(
+    new THREE.SphereGeometry(0.19, 10, 8),
+    watcherFaceMat,
+    watcherHead,
+    0, -0.015, -0.16
+);
+
+// 눈
+for (const x of [-0.09, 0.09]) {
+    watcherMesh(
+        new THREE.SphereGeometry(0.025, 8, 8),
+        watcherEyeMat,
+        watcherHead,
+        x, 0.025, -0.325
+    );
+}
+
+// 긴 팔
+for (const side of [-1, 1]) {
+    const arm = watcherMesh(
+        new THREE.CapsuleGeometry(0.065, 1.0, 4, 7),
+        watcherSkin,
+        watcher,
+        side * 0.32, 1.05, 0
+    );
+
+    arm.rotation.z = side * -0.08;
+}
+
+// 긴 다리
+for (const side of [-1, 1]) {
+    watcherMesh(
+        new THREE.CapsuleGeometry(0.085, 0.75, 4, 7),
+        watcherSkin,
+        watcher,
+        side * 0.13, 0.35, 0
+    );
+}
+
+watcher.visible = false;
+scene.add(watcher);
+
+
+// =====================================
+// OUTLINE OBJECTS
+// =====================================
+
+const outlineObjects = [];
+
+scene.traverse((object) => {
+    if (object.isMesh) {
+        outlineObjects.push(object);
+    }
+});
+
+outlinePass.selectedObjects = [
+    ...outlineObjects,
+    ...watcherMeshes
+];
+
+// =====================================
+// RUNNER WARNING UI
+// =====================================
+
+const runnerWarning = document.createElement('div');
+
+runnerWarning.style.position = 'fixed';
+runnerWarning.style.top = '50%';
+runnerWarning.style.transform = 'translateY(-50%)';
+runnerWarning.style.fontSize = '100px';
+runnerWarning.style.fontWeight = 'bold';
+runnerWarning.style.color = '#ff2020';
+runnerWarning.style.textShadow = '0 0 25px red';
+runnerWarning.style.display = 'none';
+runnerWarning.style.zIndex = '1000';
+runnerWarning.style.pointerEvents = 'none';
+
+document.body.appendChild(runnerWarning);
+
+function showRunnerWarning(side) {
+    runnerWarning.textContent =
+        side === 'left' ? '←' : '→';
+
+    runnerWarning.style.left =
+        side === 'left' ? '8%' : 'auto';
+
+    runnerWarning.style.right =
+        side === 'right' ? '8%' : 'auto';
+
+    runnerWarning.style.display = 'block';
+}
+
+function hideRunnerWarning() {
+    runnerWarning.style.display = 'none';
+}
+
+// =====================================
+// RUNNER JUMPSCARE UI
+// =====================================
+
+const runnerJumpscareScreen =
+    document.getElementById('runner-jumpscare');
+
+
+
+// =====================================
+// BOOK READING SYSTEM
+// =====================================
+
+const bookPages = [
+    {
+        status: 'GENESIS',
+        reference: 'GENESIS 1',
+        content: `태초에 세상은 아직 형태를 갖추지 못했다.
+
+어둠이 깊은 곳을 덮고 있었고,
+아무것도 그 자리를 채우지 못했다.
+
+그때 빛이 나타났다.
+
+빛은 어둠과 나뉘었고,
+낮과 밤이 시작되었다.
+
+혼돈 속에서도 세상은 조금씩
+자신의 모습을 찾아가기 시작했다.`,
+        footer: '창세기 1장 내용을 바탕으로 재구성'
+    },
+    {
+        status: 'GENESIS',
+        reference: 'GENESIS 2',
+        content: `세상에는 한 사람이 살아갈
+작은 정원이 마련되었다.
+
+그곳에는 나무와 강이 있었고,
+생명이 자랄 수 있는 모든 것이 있었다.
+
+사람은 그곳을 돌보며 살아갔다.
+
+그에게 주어진 것은 자유였지만,
+동시에 지켜야 할 약속도 있었다.`,
+        footer: '창세기 2장 내용을 바탕으로 재구성'
+    },
+    {
+        status: 'PSALMS',
+        reference: 'PSALM 23',
+        content: `어두운 골짜기를 지나야 할 때에도
+길을 잃었다고 생각하지 말라.
+
+곁에서 길을 이끄는 존재가 있다면
+두려움 속에서도 걸음을 멈추지 않을 수 있다.
+
+평온한 날뿐 아니라
+가장 불안한 순간에도
+마음의 안식을 찾을 수 있다.`,
+        footer: '시편 23편의 주제를 바탕으로 재구성'
+    },
+    {
+        status: 'PSALMS',
+        reference: 'PSALM 121',
+        content: `나는 고개를 들어 산을 바라본다.
+
+도움은 어디에서 오는가?
+
+하늘과 땅을 만든 이에게서
+나의 도움이 온다.
+
+밤에도 낮에도
+지켜보는 눈은 잠들지 않는다.
+
+그러니 두려움에만 시선을 빼앗기지 말라.`,
+        footer: '시편 121편의 주제를 바탕으로 재구성'
+    },
+    {
+        status: 'MATTHEW',
+        reference: 'MATTHEW 11',
+        content: `지치고 무거운 짐을 진 사람들아,
+잠시 걸음을 멈추어도 괜찮다.
+
+모든 것을 혼자 감당하려 하지 말라.
+
+마음이 지치고 힘겨울 때
+쉼을 구하는 것은 부끄러운 일이 아니다.
+
+때로는 잠시 쉬어 가는 것이
+다시 걸어갈 힘을 얻는 방법이다.`,
+        footer: '마태복음 11장의 주제를 바탕으로 재구성'
+    }
+];
+
+let currentBookPage = 0;
+let bookWarningActive = false;
+
+const bookOverlay = document.createElement('div');
+
+bookOverlay.id = 'book-reading-overlay';
+
+bookOverlay.innerHTML = `
+    <div class="reading-book">
+
+        <div class="reading-header">
+            <span>HOLY BIBLE</span>
+            <span id="book-status">GENESIS</span>
+        </div>
+
+        <div class="reading-page" id="reading-page">
+
+            <div id="book-reference"></div>
+
+            <div id="book-content"></div>
+
+            <div id="book-footer"></div>
+
+        </div>
+
+        <div class="book-navigation">
+            <button id="previous-book-page">이전</button>
+
+            <span id="book-page-number">1 / 5</span>
+
+            <button id="next-book-page">다음</button>
+        </div>
+
+        <button id="close-book-button">
+            책 덮기
+        </button>
+
+    </div>
+`;
+
+document.getElementById('game').appendChild(bookOverlay);
+
+const bookContent = bookOverlay.querySelector('#book-content');
+const bookReference = bookOverlay.querySelector('#book-reference');
+const bookStatus = bookOverlay.querySelector('#book-status');
+const bookFooter = bookOverlay.querySelector('#book-footer');
+
+const readingPage = bookOverlay.querySelector('#reading-page');
+const bookPageNumber = bookOverlay.querySelector('#book-page-number');
+
+const previousBookPage =
+    bookOverlay.querySelector('#previous-book-page');
+
+const nextBookPage =
+    bookOverlay.querySelector('#next-book-page');
+
+function renderBookPage() {
+    const page = bookPages[currentBookPage];
+
+    bookStatus.textContent = page.status;
+    bookReference.textContent = page.reference;
+    bookContent.textContent = page.content;
+    bookFooter.textContent = page.footer;
+
+    bookPageNumber.textContent =
+        `${currentBookPage + 1} / ${bookPages.length}`;
+
+    previousBookPage.disabled = currentBookPage === 0;
+    nextBookPage.disabled =
+        currentBookPage === bookPages.length - 1;
+
+    bookContent.classList.remove('book-warning');
+
+    previousBookPage.hidden = false;
+    nextBookPage.hidden = false;
+    bookPageNumber.hidden = false;
+
+    readingPage.classList.remove('page-turn');
+
+    // 페이지 전환 애니메이션 재시작
+    void readingPage.offsetWidth;
+
+    readingPage.classList.add('page-turn');
+}
+
+function updateBookPage() {
+    if (!isReading) return;
+
+    // RUNNER가 나타나면 경고 화면으로 전환
+    if (runnerActive) {
+        if (bookWarningActive) return;
+
+        bookWarningActive = true;
+
+        bookStatus.textContent = 'WARNING';
+        bookReference.textContent = '';
+
+        bookContent.textContent = 'IT CAME';
+        bookContent.classList.add('book-warning');
+
+        bookFooter.textContent = '';
+
+        previousBookPage.hidden = true;
+        nextBookPage.hidden = true;
+        bookPageNumber.hidden = true;
+
+        return;
+    }
+
+    // RUNNER가 사라졌다면 원래 페이지 복구
+    if (bookWarningActive) {
+        bookWarningActive = false;
+        renderBookPage();
+    }
+}
+
+function turnBookPage(direction) {
+    if (!isReading || runnerActive || bookWarningActive) return;
+
+    const nextPage = currentBookPage + direction;
+
+    if (nextPage < 0 || nextPage >= bookPages.length) return;
+
+    currentBookPage = nextPage;
+
+    renderBookPage();
+}
+
+previousBookPage.addEventListener('click', () => {
+    turnBookPage(-1);
+});
+
+nextBookPage.addEventListener('click', () => {
+    turnBookPage(1);
+});
+
+function openBook() {
+    if (!gameStarted || cameraMoving || gameOver) return;
+    if (currentStation !== 2) return;
+    if (isReading || jumpscareActive) return;
+
+    isReading = true;
+
+    currentBookPage = 0;
+    bookWarningActive = false;
+
+    bookOverlay.style.display = 'flex';
+
+    renderBookPage();
+    updateBookPage();
+}
+
+function closeBook() {
+    if (!isReading) return;
+
+    isReading = false;
+    bookWarningActive = false;
+
+    bookOverlay.style.display = 'none';
+
+    if (watcherActive) {
+        watcherReadTimer = 0;
+    }
+}
+
+bookOverlay.querySelector('#close-book-button')
+    .addEventListener('click', closeBook);
+
+
+
+
+/* =====================================
+   FNAF STYLE CAMERA SYSTEM
+===================================== */
+
+const stations = [
+    {
+        name: 'LEFT DOOR',
+        position: new THREE.Vector3(-4.5, 1.65, 1.5),
+        target: new THREE.Vector3(-12, 1.65, 1.5)
+    },
+    {
+    name: 'RIGHT DOOR',
+    position: new THREE.Vector3(4.5, 1.65, 1.5),
+    target: new THREE.Vector3(12, 1.65, 1.5)
+},
+    {
+        name: 'TEACHER DESK',
+        position: new THREE.Vector3(0, 1.65, -4.1),
+        target: new THREE.Vector3(0, 1, -5.5)
+    }
+    ,
+    {
+        name: 'CENTER',
+        position: new THREE.Vector3(0, 1.65, 5),
+        target: new THREE.Vector3(0, 1.65, -5)
+    }
+];
+
+let currentStation = -1;
+let gameStarted = false;
+
+let yaw = 0;
+let pitch = 0;
+
+let baseYaw = 0;
+let basePitch = 0;
+
+const maxYaw = 0.65;
+const maxPitch = 0.35;
+
+let cameraMoving = false;
+let transitionProgress = 1;
+
+let transitionStart = new THREE.Vector3();
+let transitionEnd = new THREE.Vector3();
+
+let transitionStartRotation = new THREE.Euler();
+let transitionEndRotation = new THREE.Euler();
+
+
+
+function calculateStationRotation(station) {
+    const direction = new THREE.Vector3()
+        .subVectors(station.target, station.position)
+        .normalize();
+
+    return {
+        yaw: Math.atan2(-direction.x, -direction.z),
+        pitch: Math.asin(direction.y)
+    };
+}
+
+function lerpAngle(start, end, t) {
+    const difference = Math.atan2(
+        Math.sin(end - start),
+        Math.cos(end - start)
+    );
+
+    return start + difference * t;
+}
+
+
+function changeStation(index) {
+    if (!gameStarted || cameraMoving) return;
+    if (index < 0 || index >= stations.length) return;
+    if (index === currentStation) return;
+
+    currentStation = index;
+
+    transitionStart.copy(camera.position);
+    transitionEnd.copy(stations[index].position);
+
+    transitionStartRotation.copy(camera.rotation);
+
+    const rotation = calculateStationRotation(stations[index]);
+
+    baseYaw = rotation.yaw;
+    basePitch = rotation.pitch;
+
+    yaw = 0;
+    pitch = 0;
+
+    transitionEndRotation.set(
+        basePitch,
+        baseYaw,
+        0,
+        'YXZ'
+    );
+
+    transitionProgress = 0;
+    cameraMoving = true;
+
+    document.getElementById('message').textContent =
+        stations[index].name;
+}
+
+
+// =====================================
+// BOOK INTERACTION
+// =====================================
+
+const bookRaycaster = new THREE.Raycaster();
+const bookPointer = new THREE.Vector2();
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+    if (!gameStarted || isReading || cameraMoving) return;
+    if (currentStation !== 2) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+
+    bookPointer.x =
+        ((event.clientX - rect.left) / rect.width) * 2 - 1;
+
+    bookPointer.y =
+        -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+    camera.updateMatrixWorld();
+
+    bookRaycaster.setFromCamera(bookPointer, camera);
+
+    const intersections = bookRaycaster.intersectObjects(
+        bookMeshes,
+        false
+    );
+
+    if (intersections.length > 0) {
+        openBook();
+    }
+});
+
+
+// =====================================
+// RUNNER AI
+// =====================================
+
+const RUNNER_SPEED = 2.2;
+const RUNNER_RETREAT_TIME = 4;
+const RUNNER_WARNING_DISTANCE = 16;
+const RUNNER_DOOR_DISTANCE = 7.5;
+
+let runnerActive = false;
+let jumpscareActive = false;
+let runnerSide = null;
+
+let runnerDistance = 27;
+let runnerRetreatTimer = 0;
+let runnerSpawnTimer = 12;
+let runnerWarningShown = false;
+
+function spawnRunner() {
+    if (runnerActive || !gameStarted) return;
+
+    runnerActive = true;
+    runnerSide = Math.random() < 0.5 ? 'left' : 'right';
+
+    runnerDistance = 27;
+    runnerRetreatTimer = 0;
+    runnerWarningShown = false;
+
+    runner.position.set(
+        runnerSide === 'left' ? -runnerDistance : runnerDistance,
+        0,
+        1.5
+    );
+
+    runner.rotation.y =
+        runnerSide === 'left' ? -Math.PI / 2 : Math.PI / 2;
+
+    runner.visible = true;
+
+    if (runnerAudio.buffer && !runnerAudio.isPlaying) {
+        runnerAudio.play();
+    }
+}
+
+function removeRunner() {
+    runnerActive = false;
+    runner.visible = false;
+
+    if (runnerAudio.isPlaying) {
+        runnerAudio.stop();
+    }
+
+    hideRunnerWarning();
+
+    runnerSpawnTimer = 15 + Math.random() * 12;
+}
+
+
+function triggerRunnerJumpscare() {
+    if (jumpscareActive) return;
+
+    jumpscareActive = true;
+    runnerActive = false;
+
+    closeBook();
+
+    // RUNNER 모델 숨기기
+    runner.visible = false;
+
+    // 발소리 정지
+    if (runnerAudio.isPlaying) {
+        runnerAudio.stop();
+    }
+
+    hideRunnerWarning();
+
+    // 전용 이미지 표시
+    runnerJumpscareScreen.hidden = false;
+    runnerJumpscareScreen.classList.remove('active');
+
+    // 애니메이션 재시작
+    void runnerJumpscareScreen.offsetWidth;
+
+    runnerJumpscareScreen.classList.add('active');
+
+    // 점프스케어 사운드
+    if (jumpscareAudio.buffer) {
+        if (jumpscareAudio.isPlaying) {
+            jumpscareAudio.stop();
+        }
+
+        jumpscareAudio.play();
+    }
+
+    // 1.2초 후 복귀
+    setTimeout(() => {
+        runnerJumpscareScreen.classList.remove('active');
+        runnerJumpscareScreen.hidden = true;
+
+        if (jumpscareAudio.isPlaying) {
+            jumpscareAudio.stop();
+        }
+
+        // 중앙으로 복귀
+        currentStation = 3;
+        camera.position.copy(stations[3].position);
+
+        const rotation = calculateStationRotation(stations[3]);
+
+        baseYaw = rotation.yaw;
+        basePitch = rotation.pitch;
+
+        yaw = 0;
+        pitch = 0;
+
+        camera.rotation.set(
+            basePitch,
+            baseYaw,
+            0,
+            'YXZ'
+        );
+
+        cameraMoving = false;
+
+        // 불안도 증가
+        anxiety = Math.min(maxAnxiety, anxiety + 25);
+
+        runnerSpawnTimer = 18;
+
+        jumpscareActive = false;
+
+    }, 1200);
+}
+
+
+// =====================================
+// WATCHER JUMPSCARE
+// =====================================
+
+const watcherJumpscareScreen =
+    document.getElementById('watcher-jumpscare');
+
+function triggerWatcherJumpscare() {
+    if (jumpscareActive || !watcherActive) return;
+
+    jumpscareActive = true;
+    watcherActive = false;
+
+    // 책 닫기
+    closeBook();
+
+    // 3D WATCHER 숨기기
+    watcher.visible = false;
+
+    // 전용 점프스케어 화면 표시
+    watcherJumpscareScreen.hidden = false;
+    watcherJumpscareScreen.classList.remove('active');
+
+    // 애니메이션 재시작
+    void watcherJumpscareScreen.offsetWidth;
+
+    watcherJumpscareScreen.classList.add('active');
+
+    // 전용 사운드 재생
+    if (watcherJumpscareAudio.buffer) {
+        if (watcherJumpscareAudio.isPlaying) {
+            watcherJumpscareAudio.stop();
+        }
+
+        watcherJumpscareAudio.play();
+    }
+
+    // 1.2초 후 복귀
+    setTimeout(() => {
+
+        // 점프스케어 화면 제거
+        watcherJumpscareScreen.classList.remove('active');
+        watcherJumpscareScreen.hidden = true;
+
+        // 사운드 종료
+        if (watcherJumpscareAudio.isPlaying) {
+            watcherJumpscareAudio.stop();
+        }
+
+        // 중앙 위치로 복귀
+        currentStation = 3;
+        camera.position.copy(stations[3].position);
+
+        const rotation = calculateStationRotation(stations[3]);
+
+        baseYaw = rotation.yaw;
+        basePitch = rotation.pitch;
+
+        yaw = 0;
+        pitch = 0;
+
+        camera.rotation.set(
+            basePitch,
+            baseYaw,
+            0,
+            'YXZ'
+        );
+
+        cameraMoving = false;
+
+        // 불안도 증가
+        anxiety = Math.min(maxAnxiety, anxiety + 25);
+
+        // WATCHER 다음 출현 시간
+        watcherSpawnTimer = 30 + Math.random() * 15;
+
+        watcherReadTimer = 0;
+        watcherIsBeingWatched = false;
+
+        jumpscareActive = false;
+
+    }, 1200);
+}
+
+// =====================================
+// GAME OVER SYSTEM
+// =====================================
+
+const gameOverScreen =
+    document.getElementById('game-over-screen');
+
+const restartButton =
+    document.getElementById('restart-button');
+
+restartButton.addEventListener('click', () => {
+    window.location.reload();
+});
+
+function triggerGameOver() {
+    if (gameOver) return;
+
+    gameOver = true;
+    gameStarted = false;
+
+    // 불안도 최종 확정
+    anxiety = maxAnxiety;
+
+    // 모든 개체 정지
+    runnerActive = false;
+    watcherActive = false;
+
+    runner.visible = false;
+    watcher.visible = false;
+
+    // 카메라 이동 중단
+    cameraMoving = false;
+
+    // 책 닫기
+    closeBook();
+
+    // 경고 UI 제거
+    hideRunnerWarning();
+
+    // 점프스케어 화면 제거
+    runnerJumpscareScreen.hidden = true;
+    runnerJumpscareScreen.classList.remove('active');
+
+    watcherJumpscareScreen.hidden = true;
+    watcherJumpscareScreen.classList.remove('active');
+
+    // 기존 사운드 정지
+    if (runnerAudio.isPlaying) runnerAudio.stop();
+    if (warningAudio.isPlaying) warningAudio.stop();
+    if (jumpscareAudio.isPlaying) jumpscareAudio.stop();
+
+    if (watcherJumpscareAudio.isPlaying) {
+        watcherJumpscareAudio.stop();
+    }
+
+    // 손전등 조작 차단
+    flashlight.visible = false;
+
+    // 게임 오버 화면 표시
+    gameOverScreen.hidden = false;
+
+    // 게임 오버 사운드 재생
+    if (gameOverAudio.buffer) {
+        if (gameOverAudio.isPlaying) {
+            gameOverAudio.stop();
+        }
+
+        gameOverAudio.play();
+    }
+}
+
+function updateRunner(delta) {
+    if (!gameStarted || jumpscareActive) return;
+
+    if (!runnerActive) {
+        runnerSpawnTimer -= delta;
+
+        if (runnerSpawnTimer <= 0) {
+            spawnRunner();
+        }
+
+        return;
+    }
+
+    const sideIndex = runnerSide === 'left' ? 0 : 1;
+    const correctStation =
+        currentStation === sideIndex && !cameraMoving;
+
+    const flashlightOff = !flashlightOn;
+
+    if (
+        runnerDistance <= RUNNER_WARNING_DISTANCE &&
+        !runnerWarningShown
+    ) {
+        runnerWarningShown = true;
+        showRunnerWarning(runnerSide);
+
+        if (warningAudio.buffer) {
+            if (warningAudio.isPlaying) {
+                warningAudio.stop();
+            }
+
+            warningAudio.play();
+        }
+    }
+
+    if (correctStation && flashlightOff) {
+        runnerRetreatTimer += delta;
+
+        if (runnerRetreatTimer >= RUNNER_RETREAT_TIME) {
+            removeRunner();
+            return;
+        }
+    } else {
+        runnerRetreatTimer = 0;
+    }
+
+    if (runnerRetreatTimer === 0) {
+        runnerDistance -= RUNNER_SPEED * delta;
+    }
+
+    runner.position.x =
+        runnerSide === 'left' ? -runnerDistance : runnerDistance;
+
+
+    // =====================================
+    // RUNNER ANIMATION
+    // =====================================
+
+    const time = performance.now() * 0.012;
+    const runningMotion = Math.sin(time);
+
+    const runIntensity = 1.0;
+
+    // 몸통 흔들림
+    torso.rotation.z = 0.2 + Math.sin(time * 2) * 0.12;
+    torso.rotation.x = Math.sin(time) * 0.08;
+
+    runner.position.y = Math.abs(runningMotion) * 0.09;
+
+    // 목과 머리
+    neck.rotation.z = -0.25 + Math.sin(time * 1.3) * 0.18;
+    neck.rotation.x = Math.sin(time * 0.7) * 0.12;
+
+    head.rotation.z = Math.sin(time * 0.8) * 0.18;
+    head.rotation.x = Math.sin(time * 1.1) * 0.12;
+
+    // 팔
+    arms.forEach(({ shoulder, elbow, side }) => {
+        shoulder.rotation.x =
+            runningMotion * 0.8 * side * runIntensity;
+
+        shoulder.rotation.z =
+            side * 0.35 + Math.sin(time * 1.5) * 0.15;
+
+        elbow.rotation.x =
+            -0.5 + Math.max(0, runningMotion * side) * 0.8;
+    });
+
+    // 다리
+    legs.forEach(({ hip, knee, side }) => {
+        hip.rotation.x =
+            -runningMotion * 0.8 * side * runIntensity;
+
+        knee.rotation.x =
+            Math.max(0, runningMotion * side) * 1.0;
+    });
+
+
+    if (runnerDistance <= RUNNER_DOOR_DISTANCE) {
+        triggerRunnerJumpscare();
+        return;
+    }
+}
+
+
+// =====================================
+// WATCHER AI
+// =====================================
+
+const WATCHER_SPEED = 0.55;
+const WATCHER_LOOK_ANXIETY_RATE = 6;
+const WATCHER_READ_TIME = 6;
+const WATCHER_STOP_DISTANCE = 1.5;
+
+let watcherActive = false;
+let watcherSpawnTimer = 25;
+let watcherReadTimer = 0;
+let watcherIsBeingWatched = false;
+
+const watcherLookRaycaster = new THREE.Raycaster();
+const watcherLookCenter = new THREE.Vector2(0, 0);
+
+function spawnWatcher() {
+    if (watcherActive || !gameStarted || isReading) return;
+
+    watcherActive = true;
+    watcherReadTimer = 0;
+
+    // 교탁에 있을 때는 조금 더 교실 중앙에 생성
+    const spawnZ = currentStation === 2 ? -1.5 : -5.5;
+
+    watcher.position.set(
+        (Math.random() - 0.5) * 3.5,
+        0,
+        spawnZ
+    );
+
+    watcher.visible = true;
+}
+
+function removeWatcher() {
+    watcherActive = false;
+    watcher.visible = false;
+
+    watcherReadTimer = 0;
+    watcherIsBeingWatched = false;
+
+    watcherSpawnTimer = 30 + Math.random() * 15;
+}
+
+function updateWatcher(delta) {
+    if (!gameStarted || jumpscareActive) return;
+
+    // 출현 대기
+    if (!watcherActive) {
+        if (!isReading) {
+            watcherSpawnTimer -= delta;
+
+            if (watcherSpawnTimer <= 0) {
+                spawnWatcher();
+            }
+        }
+
+        return;
+    }
+
+    // 독서 중에는 접근하지 않음
+    if (isReading) {
+        watcherReadTimer += delta;
+
+        if (watcherReadTimer >= WATCHER_READ_TIME) {
+            removeWatcher();
+        }
+
+        return;
+    }
+
+    // 독서를 중단하면 독서 진행도 초기화
+    watcherReadTimer = 0;
+
+    // 플레이어를 향해 이동
+    const direction = new THREE.Vector3(
+        camera.position.x - watcher.position.x,
+        0,
+        camera.position.z - watcher.position.z
+    );
+
+    const distance = direction.length();
+
+    if (distance > WATCHER_STOP_DISTANCE) {
+        direction.normalize();
+
+        watcher.position.addScaledVector(
+            direction,
+            WATCHER_SPEED * delta
+        );
+    } else {
+        triggerWatcherJumpscare();
+        return;
+    }
+
+    // 플레이어를 바라보도록 회전
+    watcher.lookAt(
+        camera.position.x,
+        0,
+        camera.position.z
+    );
+
+    // 머리의 미세한 움직임
+    const time = performance.now() * 0.001;
+
+    watcherHead.rotation.z = Math.sin(time * 1.3) * 0.08;
+    watcherHead.rotation.x = Math.sin(time * 0.8) * 0.04;
+
+    // 카메라 중앙에 WATCHER가 있는지 검사
+    camera.updateMatrixWorld();
+
+    watcherLookRaycaster.setFromCamera(
+        watcherLookCenter,
+        camera
+    );
+
+    const intersections = watcherLookRaycaster.intersectObject(
+        watcher,
+        true
+    );
+
+    watcherIsBeingWatched = intersections.length > 0;
+
+    // 바라보는 동안 불안도 증가
+    if (watcherIsBeingWatched) {
+        anxiety = Math.min(
+            maxAnxiety,
+            anxiety + WATCHER_LOOK_ANXIETY_RATE * delta
+        );
+    }
+}
+
+
+// =====================================
+// FNAF STYLE INPUT SYSTEM
+// =====================================
+
+renderer.domElement.style.touchAction = 'none';
+
+// =====================================
+// 손전등 조작 및 조준
+// =====================================
+
+const flashlightAim = new THREE.Vector2(0, 0);
+const flashlightRaycaster = new THREE.Raycaster();
+
+const flashlightStatus = document.getElementById('flashlight-status');
+
+function updateFlashlight(on) {
+    flashlightOn = on;
+    flashlight.visible = on;
+
+    flashlightStatus.textContent =
+        on ? 'FLASHLIGHT : ON' : 'FLASHLIGHT : OFF';
+
+    flashlightStatus.style.color =
+        on ? '#aaa' : '#555';
+}
+
+flashlightStatus.addEventListener('pointerdown', (event) => {
+    event.stopPropagation();
+
+    if (!gameStarted || isReading) return;
+
+    updateFlashlight(!flashlightOn);
+});
+
+// 마우스 및 터치 조준
+function updateFlashlightAim(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+
+    const x = THREE.MathUtils.clamp(
+        (event.clientX - rect.left) / rect.width,
+        0,
+        1
+    );
+
+    const y = THREE.MathUtils.clamp(
+        (event.clientY - rect.top) / rect.height,
+        0,
+        1
+    );
+
+    flashlightAim.set(
+        x * 2 - 1,
+        -(y * 2 - 1)
+    );
+}
+
+window.addEventListener('pointermove', (event) => {
+    if (!gameStarted || cameraMoving || jumpscareActive) return;
+
+    if (!(event.target instanceof Element)) return;
+
+    if (event.target.closest('#movement-controls')) return;
+    if (event.target.closest('#hud')) return;
+
+    updateFlashlightAim(event);
+});
+
+// =====================================
+// 위치 이동 버튼
+// =====================================
+
+const moveLeftButton = document.getElementById('move-left');
+const moveRightButton = document.getElementById('move-right');
+const moveDeskButton = document.getElementById('move-desk');
+const moveCenterButton = document.getElementById('move-center');
+
+function bindMovementButton(button, stationIndex) {
+    button.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (!gameStarted || cameraMoving || isReading) return;
+
+        changeStation(stationIndex);
+    });
+}
+
+bindMovementButton(moveLeftButton, 0);
+bindMovementButton(moveRightButton, 1);
+bindMovementButton(moveDeskButton, 2);
+bindMovementButton(moveCenterButton, 3);
+
+
+
+
+
+// =====================================
+// MENU SYSTEM
+// =====================================
+
+const startScreen = document.getElementById('start-screen');
+const startButton = document.getElementById('start-button');
+
+const howToPlayScreen =
+    document.getElementById('how-to-play-screen');
+
+const howToPlayButton =
+    document.getElementById('how-to-play-button');
+
+const backToMenuButton =
+    document.getElementById('back-to-menu-button');
+
+// HOW TO PLAY 열기
+howToPlayButton.addEventListener('click', () => {
+    startScreen.style.display = 'none';
+    howToPlayScreen.hidden = false;
+});
+
+// 메뉴로 돌아가기
+backToMenuButton.addEventListener('click', () => {
+    howToPlayScreen.hidden = true;
+    startScreen.style.display = '';
+});
+
+// 게임 시작
+startButton.addEventListener('click', async () => {
+    gameStarted = true;
+
+    await audioListener.context.resume();
+
+    startScreen.style.display = 'none';
+    howToPlayScreen.hidden = true;
+
+    document.getElementById('movement-controls')
+        .style.visibility = 'visible';
+});
+
+
+
+
+// =====================================
+// 창 크기 대응
+// =====================================
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    composer.setSize(window.innerWidth, window.innerHeight);
+    outlinePass.setSize(window.innerWidth, window.innerHeight);
+});
+
+
+/* =====================================
+   RENDERING
+===================================== */
+
+const clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    const delta = clock.getDelta();
+
+    // 불안도 관리
+    if (gameStarted) {
+        if (isReading) {
+            anxiety = Math.max(
+                0,
+                anxiety - BOOK_ANXIETY_RECOVERY_RATE * delta
+            );
+        } else {
+            anxiety = Math.min(
+                maxAnxiety,
+                anxiety + anxietyIncreaseRate * delta
+            );
+        }
+    }
+
+    // 불안도 최대치 도달 시 게임 오버
+    if (gameStarted && anxiety >= maxAnxiety) {
+        triggerGameOver();
+    }
+
+    // 복도 조명 업데이트
+    updateCorridorLights(delta);
+
+    const anxietyRatio = anxiety / maxAnxiety;
+    anxietyPass.uniforms.anxiety.value = anxietyRatio;
+
+    // 적 AI 업데이트
+    if (!DEBUG_DISABLE_RUNNER) {
+        updateRunner(delta);
+    }
+    updateWatcher(delta);
+
+    updateBookPage();
+    
+    
+
+    outlinePass.edgeStrength = anxietyRatio * 3.5;
+
+    outlinePass.edgeThickness = 2.0;
+
+    // 카메라 이동
+    if (cameraMoving) {
+        transitionProgress += delta / 0.8;
+
+        const t = THREE.MathUtils.clamp(
+            transitionProgress,
+            0,
+            1
+        );
+
+        const smooth = t * t * (3 - 2 * t);
+
+        camera.position.lerpVectors(
+            transitionStart,
+            transitionEnd,
+            smooth
+        );
+
+        const currentYaw = lerpAngle(
+            transitionStartRotation.y,
+            transitionEndRotation.y,
+            smooth
+        );
+
+        const currentPitch = THREE.MathUtils.lerp(
+            transitionStartRotation.x,
+            transitionEndRotation.x,
+            smooth
+        );
+
+        const headDip = Math.sin(Math.PI * smooth) * 0.22;
+
+        camera.rotation.set(
+            currentPitch + headDip,
+            currentYaw,
+            0,
+            'YXZ'
+        );
+
+        if (t >= 1) {
+            cameraMoving = false;
+
+            camera.position.copy(transitionEnd);
+            camera.rotation.copy(transitionEndRotation);
+
+            baseYaw = transitionEndRotation.y;
+            basePitch = transitionEndRotation.x;
+
+            yaw = 0;
+            pitch = 0;
+        }
+    }
+
+    // 손전등 조준 방향
+    camera.updateMatrixWorld();
+
+    flashlightRaycaster.setFromCamera(
+        flashlightAim,
+        camera
+    );
+
+    flashlight.position.copy(camera.position);
+
+    flashlight.target.position
+        .copy(camera.position)
+        .add(
+            flashlightRaycaster.ray.direction.clone()
+                .multiplyScalar(10)
+
+        );
+
+    // 화면 렌더링
+    composer.render();
+}
+
+
+
+
+
+
+
+
+
+animate();

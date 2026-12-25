@@ -226,6 +226,11 @@ audioLoader.load(
 // =====================================
 
 let gameOver = false;
+let gameCleared = false;
+
+// 12 AM부터 6 AM까지 실제 6분
+const SHIFT_DURATION = 6 * 60;
+let shiftElapsed = 0;
 let anxiety = 0;
 const maxAnxiety = 100;
 
@@ -1535,6 +1540,123 @@ function triggerRunnerJumpscare() {
     }, 1200);
 }
 
+// =====================================
+// GAME CLEAR SYSTEM
+// =====================================
+
+const gameClearScreen = document.createElement('div');
+
+gameClearScreen.id = 'game-clear-screen';
+
+Object.assign(gameClearScreen.style, {
+    position: 'fixed',
+    inset: '0',
+    zIndex: '9999',
+    display: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'column',
+    background: '#050705',
+    color: '#e8e8dc',
+    fontFamily: 'Arial, sans-serif',
+    textAlign: 'center'
+});
+
+gameClearScreen.innerHTML = `
+    <div style="
+        font-size: clamp(48px, 12vw, 90px);
+        font-weight: bold;
+        color: #d8c99a;
+        letter-spacing: 5px;
+    ">6:00 AM</div>
+
+    <div style="
+        margin-top: 20px;
+        font-size: clamp(28px, 7vw, 52px);
+        font-weight: bold;
+        letter-spacing: 4px;
+    ">SHIFT COMPLETE</div>
+
+    <p style="
+        margin-top: 18px;
+        color: #aaa;
+        font-size: 16px;
+    ">You survived the night.</p>
+
+    <button id="clear-restart-button" style="
+        margin-top: 35px;
+        padding: 14px 35px;
+        border: 1px solid #aaa;
+        background: transparent;
+        color: white;
+        font-size: 16px;
+        cursor: pointer;
+    ">TRY AGAIN</button>
+`;
+
+document.body.appendChild(gameClearScreen);
+
+document.getElementById('clear-restart-button')
+    .addEventListener('click', () => {
+        window.location.reload();
+    });
+
+function triggerGameClear() {
+    if (gameCleared || gameOver) return;
+
+    gameCleared = true;
+    gameStarted = false;
+
+    // 시간 확정
+    shiftElapsed = SHIFT_DURATION;
+
+    const clockDisplay = document.getElementById('clock');
+    if (clockDisplay) {
+        clockDisplay.textContent = '6:00 AM';
+    }
+
+    // 적 정지
+    runnerActive = false;
+    watcherActive = false;
+
+    runner.visible = false;
+    watcher.visible = false;
+
+    // 카메라 이동 정지
+    cameraMoving = false;
+
+    // 책 닫기
+    closeBook();
+
+    // 경고 및 점프스케어 제거
+    hideRunnerWarning();
+
+    runnerJumpscareScreen.hidden = true;
+    runnerJumpscareScreen.classList.remove('active');
+
+    watcherJumpscareScreen.hidden = true;
+    watcherJumpscareScreen.classList.remove('active');
+
+    // 사운드 정지
+    [
+        runnerAudio,
+        warningAudio,
+        jumpscareAudio,
+        watcherJumpscareAudio
+    ].forEach(audio => {
+        if (audio.isPlaying) audio.stop();
+    });
+
+    // 손전등 정지
+    flashlight.visible = false;
+
+    // 이동 조작 숨기기
+    document.getElementById('movement-controls')
+        .style.visibility = 'hidden';
+
+    // 클리어 화면
+    gameClearScreen.style.display = 'flex';
+}
 
 // =====================================
 // WATCHER JUMPSCARE
@@ -1635,7 +1757,7 @@ restartButton.addEventListener('click', () => {
 });
 
 function triggerGameOver() {
-    if (gameOver) return;
+    if (gameOver || gameCleared) return;
 
     gameOver = true;
     gameStarted = false;
@@ -1800,7 +1922,7 @@ function updateRunner(delta) {
 // WATCHER AI
 // =====================================
 
-const WATCHER_SPEED = 0.55;
+const WATCHER_SPEED = 0.38;
 const WATCHER_LOOK_ANXIETY_RATE = 6;
 const WATCHER_READ_TIME = 6;
 const WATCHER_STOP_DISTANCE = 1.5;
@@ -2095,6 +2217,25 @@ function animate() {
 
     const delta = clock.getDelta();
 
+    // 게임 시간 진행
+    if (gameStarted && !gameOver && !gameCleared) {
+        shiftElapsed += delta;
+
+        const gameHour = Math.floor(shiftElapsed / 60);
+        const displayHour = gameHour === 0 ? 12 : gameHour;
+
+        const clockDisplay = document.getElementById('clock');
+
+        if (clockDisplay) {
+            clockDisplay.textContent =
+                `${displayHour}:00 AM`;
+        }
+
+        if (shiftElapsed >= SHIFT_DURATION) {
+            triggerGameClear();
+        }
+    }
+
     // 불안도 관리
     if (gameStarted) {
         if (isReading) {
@@ -2122,12 +2263,13 @@ function animate() {
     anxietyPass.uniforms.anxiety.value = anxietyRatio;
 
     // 적 AI 업데이트
-    if (!DEBUG_DISABLE_RUNNER) {
-        updateRunner(delta);
-    }
-    updateWatcher(delta);
+    if (gameStarted && !gameOver && !gameCleared) {
+        if (!DEBUG_DISABLE_RUNNER) {
+            updateRunner(delta);
+        }
 
-    updateBookPage();
+        updateWatcher(delta);
+    }
     
     
 

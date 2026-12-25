@@ -1,0 +1,13 @@
+{
+  "name": "THE GOOD TIMES",
+  "short_name": "Good Times",
+  "description": "가족의 소중한 순간을 모으는 작은 숲",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f4eb",
+  "theme_color": "#203d2f",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

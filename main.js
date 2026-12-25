@@ -232,7 +232,7 @@ let gameCleared = false;
 const SHIFT_DURATION = 6 * 60;
 let shiftElapsed = 0;
 let anxiety = 0;
-const maxAnxiety = 100;
+const maxAnxiety = 300;
 
 let anxietyIncreaseRate = 2;
 

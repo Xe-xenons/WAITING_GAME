@@ -1010,89 +1010,110 @@ const runnerJumpscareScreen =
 
 
 
-// =====================================
-// BOOK READING SYSTEM
-// =====================================
+
 
 const bookPages = [
     {
         status: 'GENESIS',
-        reference: 'GENESIS 1',
-        content: `태초에 세상은 아직 형태를 갖추지 못했다.
+        reference: 'GENESIS 1:1–4',
+        content: `1   태초에 하나님이 천지를 창조하시니라
 
-어둠이 깊은 곳을 덮고 있었고,
-아무것도 그 자리를 채우지 못했다.
+2   땅이 혼돈하고 공허하며 흑암이 깊음 위에 있고 하나님의 신은 수면에 운행하시니라
 
-그때 빛이 나타났다.
+3   하나님이 가라사대 빛이 있으라 하시매 빛이 있었고
 
-빛은 어둠과 나뉘었고,
-낮과 밤이 시작되었다.
-
-혼돈 속에서도 세상은 조금씩
-자신의 모습을 찾아가기 시작했다.`,
-        footer: '창세기 1장 내용을 바탕으로 재구성'
+4   그 빛이 하나님의 보시기에 좋았더라 하나님이 빛과 어두움을 나누사`,
+        footer: 'GENESIS · THE FIRST DAY'
     },
     {
         status: 'GENESIS',
-        reference: 'GENESIS 2',
-        content: `세상에는 한 사람이 살아갈
-작은 정원이 마련되었다.
+        reference: 'GENESIS 1:5–8',
+        content: `5   빛을 낮이라 칭하시고 어두움을 밤이라 칭하시니라 저녁이 되며 아침이 되니 이는 첫째 날이니라
 
-그곳에는 나무와 강이 있었고,
-생명이 자랄 수 있는 모든 것이 있었다.
+6   하나님이 가라사대 물 가운데 궁창이 있어 물과 물로 나뉘게 하리라 하시고
 
-사람은 그곳을 돌보며 살아갔다.
+7   하나님이 궁창을 만드사 궁창 아래의 물과 궁창 위의 물로 나뉘게 하시매 그대로 되니라
 
-그에게 주어진 것은 자유였지만,
-동시에 지켜야 할 약속도 있었다.`,
-        footer: '창세기 2장 내용을 바탕으로 재구성'
+8   하나님이 궁창을 하늘이라 칭하시니라 저녁이 되며 아침이 되니 이는 둘째 날이니라`,
+        footer: 'GENESIS · THE SECOND DAY'
     },
     {
-        status: 'PSALMS',
-        reference: 'PSALM 23',
-        content: `어두운 골짜기를 지나야 할 때에도
-길을 잃었다고 생각하지 말라.
+        status: 'GENESIS',
+        reference: 'GENESIS 1:9–12',
+        content: `9   하나님이 가라사대 천하의 물이 한곳으로 모이고 뭍이 드러나라 하시매 그대로 되니라
 
-곁에서 길을 이끄는 존재가 있다면
-두려움 속에서도 걸음을 멈추지 않을 수 있다.
+10   하나님이 뭍을 땅이라 칭하시고 모인 물을 바다라 칭하시니라 하나님의 보시기에 좋았더라
 
-평온한 날뿐 아니라
-가장 불안한 순간에도
-마음의 안식을 찾을 수 있다.`,
-        footer: '시편 23편의 주제를 바탕으로 재구성'
+11   하나님이 가라사대 땅은 풀과 씨 맺는 채소와 각기 종류대로 씨 가진 열매 맺는 과목을 내라 하시매 그대로 되어
+
+12   땅이 풀과 각기 종류대로 씨 맺는 채소와 각기 종류대로 씨 가진 열매 맺는 나무를 내니 하나님의 보시기에 좋았더라`,
+        footer: 'GENESIS · THE THIRD DAY'
     },
     {
-        status: 'PSALMS',
-        reference: 'PSALM 121',
-        content: `나는 고개를 들어 산을 바라본다.
+        status: 'GENESIS',
+        reference: 'GENESIS 1:13–16',
+        content: `13   저녁이 되며 아침이 되니 이는 세째 날이니라
 
-도움은 어디에서 오는가?
+14   하나님이 가라사대 하늘의 궁창에 광명이 있어 주야를 나뉘게 하라 또 그 광명으로 하여 징조와 사시와 일자와 연한이 이루라
 
-하늘과 땅을 만든 이에게서
-나의 도움이 온다.
+15   또 그 광명이 하늘의 궁창에 있어 땅에 비취라 하시고 (그대로 되니라)
 
-밤에도 낮에도
-지켜보는 눈은 잠들지 않는다.
-
-그러니 두려움에만 시선을 빼앗기지 말라.`,
-        footer: '시편 121편의 주제를 바탕으로 재구성'
+16   하나님이 두 큰 광명을 만드사 큰 광명으로 낮을 주관하게 하시고 작은 광명으로 밤을 주관하게 하시며 또 별들을 만드시고`,
+        footer: 'GENESIS · THE FOURTH DAY'
     },
     {
-        status: 'MATTHEW',
-        reference: 'MATTHEW 11',
-        content: `지치고 무거운 짐을 진 사람들아,
-잠시 걸음을 멈추어도 괜찮다.
+        status: 'GENESIS',
+        reference: 'GENESIS 1:17–19',
+        content: `17   하나님이 그것들을 하늘의 궁창에 두어 땅에 비취게 하시며
 
-모든 것을 혼자 감당하려 하지 말라.
+18   주야를 주관하게 하시며 빛과 어두움을 나뉘게 하시니라 하나님의 보시기에 좋았더라
 
-마음이 지치고 힘겨울 때
-쉼을 구하는 것은 부끄러운 일이 아니다.
+19   저녁이 되며 아침이 되니 이는 네째 날이니라`,
+        footer: 'GENESIS · THE FOURTH DAY'
+    },
+    {
+        status: 'GENESIS',
+        reference: 'GENESIS 1:20–22',
+        content: `20   하나님이 가라사대 물들은 생물로 번성케 하라 땅위 하늘의 궁창에는 새가 날으라 하시고
 
-때로는 잠시 쉬어 가는 것이
-다시 걸어갈 힘을 얻는 방법이다.`,
-        footer: '마태복음 11장의 주제를 바탕으로 재구성'
+21   하나님이 큰 물고기와 물에서 번성하여 움직이는 모든 생물을 그 종류대로, 날개 있는 모든 새를 그 종류대로 창조하시니 하나님의 보시기에 좋았더라
+
+22   하나님이 그들에게 복을 주어 가라사대 생육하고 번성하여 여러 바다 물에 충만하라 새들도 땅에 번성하라 하시니라`,
+        footer: 'GENESIS · THE FIFTH DAY'
+    },
+    {
+        status: 'GENESIS',
+        reference: 'GENESIS 1:23–25',
+        content: `23   저녁이 되며 아침이 되니 이는 다섯째 날이니라
+
+24   하나님이 가라사대 땅은 생물을 그 종류대로 내되 육축과 기는 것과 땅의 짐승을 종류대로 내라 하시고 (그대로 되니라)
+
+25   하나님이 땅의 짐승을 그 종류대로, 육축을 그 종류대로, 땅에 기는 모든 것을 그 종류대로 만드시니 하나님의 보시기에 좋았더라`,
+        footer: 'GENESIS · THE SIXTH DAY'
+    },
+    {
+        status: 'GENESIS',
+        reference: 'GENESIS 1:26–28',
+        content: `26   하나님이 가라사대 우리의 형상을 따라 우리의 모양대로 우리가 사람을 만들고 그로 바다의 고기와 공중의 새와 육축과 온 땅과 땅에 기는 모든 것을 다스리게 하자 하시고
+
+27   하나님이 자기 형상 곧 하나님의 형상대로 사람을 창조하시되 남자와 여자를 창조하시고
+
+28   하나님이 그들에게 복을 주시며 그들에게 이르시되 생육하고 번성하여 땅에 충만하라, 땅을 정복하라, 바다의 고기와 공중의 새와 땅에 움직이는 모든 생물을 다스리라 하시니라`,
+        footer: 'GENESIS · THE CREATION OF MAN'
+    },
+    {
+        status: 'GENESIS',
+        reference: 'GENESIS 1:29–31',
+        content: `29   하나님이 가라사대 내가 온 지면의 씨 맺는 모든 채소와 씨 가진 열매 맺는 모든 나무를 너희에게 주노니 너희 식물이 되리라
+
+30   또 땅의 모든 짐승과 공중의 모든 새와 생명이 있어 땅에 기는 모든 것에게는 내가 모든 푸른 풀을 식물로 주노라 하시니 그대로 되니라
+
+31   하나님이 그 지으신 모든 것을 보시니 보시기에 심히 좋았더라 저녁이 되며 아침이 되니 이는 여섯째 날이니라`,
+        footer: 'GENESIS · THE SIXTH DAY'
     }
 ];
+
+
 
 let currentBookPage = 0;
 let bookWarningActive = false;
@@ -1231,7 +1252,7 @@ nextBookPage.addEventListener('click', () => {
 });
 
 function openBook() {
-    if (!gameStarted || cameraMoving || gameOver) return;
+    if (!gameStarted || cameraMoving || gameOver || !flashlightOn) return;
     if (currentStation !== 2) return;
     if (isReading || jumpscareActive) return;
 
@@ -1419,6 +1440,15 @@ let runnerActive = false;
 let jumpscareActive = false;
 let runnerSide = null;
 
+function getRunnerSpawnDelay() {
+    const progress = Math.min(1, shiftElapsed / SHIFT_DURATION);
+
+    const minDelay = 15 - progress * 4;
+    const randomRange = 12 - progress * 4;
+
+    return minDelay + Math.random() * randomRange;
+}
+
 let runnerDistance = 27;
 let runnerRetreatTimer = 0;
 let runnerSpawnTimer = 12;
@@ -1460,7 +1490,7 @@ function removeRunner() {
 
     hideRunnerWarning();
 
-    runnerSpawnTimer = 15 + Math.random() * 12;
+    runnerSpawnTimer = getRunnerSpawnDelay();
 }
 
 
@@ -1533,7 +1563,7 @@ function triggerRunnerJumpscare() {
         // 불안도 증가
         anxiety = Math.min(maxAnxiety, anxiety + 25);
 
-        runnerSpawnTimer = 18;
+        runnerSpawnTimer = getRunnerSpawnDelay();
 
         jumpscareActive = false;
 
@@ -1732,7 +1762,7 @@ function triggerWatcherJumpscare() {
         anxiety = Math.min(maxAnxiety, anxiety + 25);
 
         // WATCHER 다음 출현 시간
-        watcherSpawnTimer = 30 + Math.random() * 15;
+        watcherSpawnTimer = 40 + Math.random() * 20;
 
         watcherReadTimer = 0;
         watcherIsBeingWatched = false;
@@ -1922,13 +1952,13 @@ function updateRunner(delta) {
 // WATCHER AI
 // =====================================
 
-const WATCHER_SPEED = 0.38;
-const WATCHER_LOOK_ANXIETY_RATE = 6;
-const WATCHER_READ_TIME = 6;
+const WATCHER_SPEED = 0.25;
+const WATCHER_LOOK_ANXIETY_RATE = 3;
+const WATCHER_READ_TIME = 4;
 const WATCHER_STOP_DISTANCE = 1.5;
 
 let watcherActive = false;
-let watcherSpawnTimer = 25;
+let watcherSpawnTimer = 45;
 let watcherReadTimer = 0;
 let watcherIsBeingWatched = false;
 

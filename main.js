@@ -1367,7 +1367,7 @@ function openBook() {
     if (currentStation !== 2) return;
     if (isReading || jumpscareActive) return;
 
-    iisReading = true;
+    isReading = true;
 
     qteActive = false;
     qteElapsed = 0;
@@ -2494,7 +2494,7 @@ function animate() {
             );
         }
     }
-    }
+
 
     // 불안도 최대치 도달 시 게임 오버
     if (gameStarted && anxiety >= maxAnxiety) {
@@ -2515,8 +2515,8 @@ function animate() {
 
         updateWatcher(delta);
     }
-    
-    
+
+
 
     outlinePass.edgeStrength = anxietyRatio * 3.5;
 
@@ -2575,7 +2575,7 @@ function animate() {
         }
     }
 
-    
+
 
     // 손전등 조준 방향
     camera.updateMatrixWorld();
@@ -2607,90 +2607,91 @@ function animate() {
 
 
 
-animate();
+    animate();
 
 
-// =====================================
-// KEYBOARD CONTROLS
-// =====================================
+    // =====================================
+    // KEYBOARD CONTROLS
+    // =====================================
 
-window.addEventListener('keydown', (event) => {
-    if (!gameStarted || isReading || jumpscareActive) return;
-    if (cameraMoving) return;
+    window.addEventListener('keydown', (event) => {
+        if (!gameStarted || isReading || jumpscareActive) return;
+        if (cameraMoving) return;
 
-    // 방향키 기본 스크롤 방지
-    if (event.key.startsWith('Arrow')) {
+        // 방향키 기본 스크롤 방지
+        if (event.key.startsWith('Arrow')) {
+            event.preventDefault();
+        }
+
+        if (event.repeat) return;
+
+        // 위치 이동
+        switch (event.key.toLowerCase()) {
+            case 'w':
+                changeStation(3); // 중앙
+                return;
+
+            case 'a':
+                changeStation(0); // 왼쪽
+                return;
+
+            case 's':
+                changeStation(2); // 책상
+                return;
+
+            case 'd':
+                changeStation(1); // 오른쪽
+                return;
+
+            case 'f':
+                updateFlashlight(!flashlightOn);
+                return;
+        }
+
+        // 방향키로 손전등 조준 보조
+        const aimStep = 0.08;
+
+        switch (event.key) {
+            case 'ArrowLeft':
+                flashlightAim.x = THREE.MathUtils.clamp(
+                    flashlightAim.x - aimStep, -1, 1
+                );
+                break;
+
+            case 'ArrowRight':
+                flashlightAim.x = THREE.MathUtils.clamp(
+                    flashlightAim.x + aimStep, -1, 1
+                );
+                break;
+
+            case 'ArrowUp':
+                flashlightAim.y = THREE.MathUtils.clamp(
+                    flashlightAim.y + aimStep, -1, 1
+                );
+                break;
+
+            case 'ArrowDown':
+                flashlightAim.y = THREE.MathUtils.clamp(
+                    flashlightAim.y - aimStep, -1, 1
+                );
+                break;
+        }
+    });
+
+
+
+    // =====================================
+    // SKILL CHECK INPUT
+    // =====================================
+
+    window.addEventListener('keydown', (event) => {
+        if (event.code !== 'Space') return;
+        if (!qteActive) return;
+
         event.preventDefault();
-    }
 
-    if (event.repeat) return;
+        if (event.repeat) return;
 
-    // 위치 이동
-    switch (event.key.toLowerCase()) {
-        case 'w':
-            changeStation(3); // 중앙
-            return;
-
-        case 'a':
-            changeStation(0); // 왼쪽
-            return;
-
-        case 's':
-            changeStation(2); // 책상
-            return;
-
-        case 'd':
-            changeStation(1); // 오른쪽
-            return;
-
-        case 'f':
-            updateFlashlight(!flashlightOn);
-            return;
-    }
-
-    // 방향키로 손전등 조준 보조
-    const aimStep = 0.08;
-
-    switch (event.key) {
-        case 'ArrowLeft':
-            flashlightAim.x = THREE.MathUtils.clamp(
-                flashlightAim.x - aimStep, -1, 1
-            );
-            break;
-
-        case 'ArrowRight':
-            flashlightAim.x = THREE.MathUtils.clamp(
-                flashlightAim.x + aimStep, -1, 1
-            );
-            break;
-
-        case 'ArrowUp':
-            flashlightAim.y = THREE.MathUtils.clamp(
-                flashlightAim.y + aimStep, -1, 1
-            );
-            break;
-
-        case 'ArrowDown':
-            flashlightAim.y = THREE.MathUtils.clamp(
-                flashlightAim.y - aimStep, -1, 1
-            );
-            break;
-    }
-});
-
-
-
-// =====================================
-// SKILL CHECK INPUT
-// =====================================
-
-window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Space') return;
-    if (!qteActive) return;
-
-    event.preventDefault();
-
-    if (event.repeat) return;
-
-    resolveSkillCheck();
-});
+        resolveSkillCheck();
+    });
+}

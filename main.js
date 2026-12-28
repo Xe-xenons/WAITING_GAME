@@ -32,8 +32,6 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 
@@ -1249,9 +1247,19 @@ Object.assign(qteCenter.style, {
 
 const qteLabel = document.createElement('div');
 
-fontSize: '14px',
-    letterSpacing, '2px'
 qteLabel.textContent = 'TAP / SPACE';
+
+Object.assign(qteLabel.style, {
+    position: 'absolute',
+    width: '100%',
+    top: '55%',
+    textAlign: 'center',
+    color: '#eee',
+    fontSize: '14px',
+    fontWeight: 'bold',
+    letterSpacing: '2px',
+    pointerEvents: 'none'
+});
 
 Object.assign(qteLabel.style, {
     position: 'absolute',
@@ -2621,8 +2629,7 @@ function animate() {
 
 
 
-    // 화면 렌더링
-    composer.render();
+
 
 
 // =====================================
@@ -2699,7 +2706,7 @@ window.addEventListener('keydown', (event) => {
 // =====================================
 
 window.addEventListener('keydown', (event) => {
-    if (event.code !== 'Space') return;
+    if (event.code !== 'Space') return
     if (!qteActive) return;
 
     event.preventDefault();

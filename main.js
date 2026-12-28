@@ -25,11 +25,13 @@ camera.position.set(0, 1.65, 5);
 camera.rotation.order = 'YXZ';
 
 const renderer = new THREE.WebGLRenderer({
-    antialias: true
+    antialias: false
 });
 
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -131,7 +133,7 @@ scene.add(ambient);
 const moonLight = new THREE.DirectionalLight(0x8296bd, 0.65);
 moonLight.position.set(-5, 7, -3);
 moonLight.castShadow = true;
-moonLight.shadow.mapSize.set(2048, 2048);
+moonLight.shadow.mapSize.set(1024, 1024);
 scene.add(moonLight);
 
 // 손전등
@@ -144,7 +146,7 @@ const flashlight = new THREE.SpotLight(
     1.0
 );
 
-flashlight.castShadow = true;
+flashlight.castShadow = false;
 flashlight.shadow.mapSize.set(1024, 1024);
 flashlight.position.copy(camera.position);
 scene.add(flashlight);
@@ -960,10 +962,7 @@ scene.traverse((object) => {
     }
 });
 
-outlinePass.selectedObjects = [
-    ...outlineObjects,
-    ...watcherMeshes
-];
+outlinePass.selectedObjects = outlineObjects;
 
 // =====================================
 // RUNNER WARNING UI
@@ -1952,7 +1951,7 @@ function updateRunner(delta) {
 // WATCHER AI
 // =====================================
 
-const WATCHER_SPEED = 0.25;
+const WATCHER_SPEED = 0.4;
 const WATCHER_LOOK_ANXIETY_RATE = 3;
 const WATCHER_READ_TIME = 4;
 const WATCHER_STOP_DISTANCE = 1.5;
@@ -2360,6 +2359,8 @@ function animate() {
         }
     }
 
+    
+
     // 손전등 조준 방향
     camera.updateMatrixWorld();
 
@@ -2391,3 +2392,72 @@ function animate() {
 
 
 animate();
+
+
+// =====================================
+// KEYBOARD CONTROLS
+// =====================================
+
+window.addEventListener('keydown', (event) => {
+    if (!gameStarted || isReading || jumpscareActive) return;
+    if (cameraMoving) return;
+
+    // 방향키 기본 스크롤 방지
+    if (event.key.startsWith('Arrow')) {
+        event.preventDefault();
+    }
+
+    if (event.repeat) return;
+
+    // 위치 이동
+    switch (event.key.toLowerCase()) {
+        case 'w':
+            changeStation(3); // 중앙
+            return;
+
+        case 'a':
+            changeStation(0); // 왼쪽
+            return;
+
+        case 's':
+            changeStation(2); // 책상
+            return;
+
+        case 'd':
+            changeStation(1); // 오른쪽
+            return;
+
+        case 'f':
+            updateFlashlight(!flashlightOn);
+            return;
+    }
+
+    // 방향키로 손전등 조준 보조
+    const aimStep = 0.08;
+
+    switch (event.key) {
+        case 'ArrowLeft':
+            flashlightAim.x = THREE.MathUtils.clamp(
+                flashlightAim.x - aimStep, -1, 1
+            );
+            break;
+
+        case 'ArrowRight':
+            flashlightAim.x = THREE.MathUtils.clamp(
+                flashlightAim.x + aimStep, -1, 1
+            );
+            break;
+
+        case 'ArrowUp':
+            flashlightAim.y = THREE.MathUtils.clamp(
+                flashlightAim.y + aimStep, -1, 1
+            );
+            break;
+
+        case 'ArrowDown':
+            flashlightAim.y = THREE.MathUtils.clamp(
+                flashlightAim.y - aimStep, -1, 1
+            );
+            break;
+    }
+});

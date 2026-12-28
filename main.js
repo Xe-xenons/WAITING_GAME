@@ -239,8 +239,21 @@ const maxAnxiety = 300;
 let anxietyIncreaseRate = 2;
 
 let isReading = false;
-const BOOK_ANXIETY_RECOVERY_RATE = 2;
+const BOOK_ANXIETY_RECOVERY_RATE = 5;
 
+// =====================================
+// BOOK SKILL CHECK
+// =====================================
+
+let qteActive = false;
+let qteElapsed = 0;
+let qteNextTrigger = 0;
+
+const QTE_DURATION = 2.4;
+
+function getNextQteDelay() {
+    return 8 + Math.random() * 7;
+}
 flashlight.visible = true;
 
 // =====================================
@@ -1156,6 +1169,105 @@ bookOverlay.innerHTML = `
 
 document.getElementById('game').appendChild(bookOverlay);
 
+// =====================================
+// SKILL CHECK UI
+// =====================================
+
+const qteOverlay = document.createElement('div');
+
+Object.assign(qteOverlay.style, {
+    position: 'fixed',
+    inset: '0',
+    zIndex: '10000',
+    display: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    background: 'rgba(0, 0, 0, 0.45)',
+    pointerEvents: 'none'
+});
+
+const qteContainer = document.createElement('div');
+
+Object.assign(qteContainer.style, {
+    position: 'relative',
+    width: '230px',
+    height: '230px',
+    borderRadius: '50%',
+    background: `
+        conic-gradient(
+            from -90deg,
+            #a52d2d 0% 40%,
+            #d5a63d 40% 47%,
+            #36b879 47% 53%,
+            #d5a63d 53% 60%,
+            #a52d2d 60% 100%
+        )
+    `,
+    boxShadow: '0 0 30px rgba(0,0,0,0.8)'
+});
+
+const qteInner = document.createElement('div');
+
+Object.assign(qteInner.style, {
+    position: 'absolute',
+    inset: '12px',
+    borderRadius: '50%',
+    background: '#101010',
+    border: '2px solid #555'
+});
+
+const qteNeedle = document.createElement('div');
+
+Object.assign(qteNeedle.style, {
+    position: 'absolute',
+    width: '3px',
+    height: '92px',
+    background: '#ffffff',
+    top: '23px',
+    left: 'calc(50% - 1.5px)',
+    transformOrigin: '50% 92px',
+    transform: 'rotate(0deg)',
+    boxShadow: '0 0 8px white'
+});
+
+const qteCenter = document.createElement('div');
+
+Object.assign(qteCenter.style, {
+    position: 'absolute',
+    width: '18px',
+    height: '18px',
+    borderRadius: '50%',
+    background: '#ddd',
+    top: 'calc(50% - 9px)',
+    left: 'calc(50% - 9px)',
+    zIndex: '2'
+});
+
+const qteLabel = document.createElement('div');
+
+qteLabel.textContent = 'SPACE';
+
+Object.assign(qteLabel.style, {
+    position: 'absolute',
+    width: '100%',
+    top: '55%',
+    textAlign: 'center',
+    color: '#eee',
+    fontSize: '20px',
+    fontWeight: 'bold',
+    letterSpacing: '3px'
+});
+
+qteContainer.append(
+    qteInner,
+    qteNeedle,
+    qteCenter,
+    qteLabel
+);
+
+qteOverlay.appendChild(qteContainer);
+document.body.appendChild(qteOverlay);
+
 const bookContent = bookOverlay.querySelector('#book-content');
 const bookReference = bookOverlay.querySelector('#book-reference');
 const bookStatus = bookOverlay.querySelector('#book-status');
@@ -1255,7 +1367,13 @@ function openBook() {
     if (currentStation !== 2) return;
     if (isReading || jumpscareActive) return;
 
-    isReading = true;
+    iisReading = true;
+
+    qteActive = false;
+    qteElapsed = 0;
+    qteNextTrigger = getNextQteDelay();
+
+    qteOverlay.style.display = 'none';
 
     currentBookPage = 0;
     bookWarningActive = false;
@@ -1272,6 +1390,8 @@ function closeBook() {
     isReading = false;
     bookWarningActive = false;
 
+    endSkillCheck();
+
     bookOverlay.style.display = 'none';
 
     if (watcherActive) {
@@ -1283,6 +1403,65 @@ bookOverlay.querySelector('#close-book-button')
     .addEventListener('click', closeBook);
 
 
+// =====================================
+// SKILL CHECK LOGIC
+// =====================================
+
+function startSkillCheck() {
+    if (!isReading || qteActive) return;
+
+    qteActive = true;
+    qteElapsed = 0;
+
+    qteOverlay.style.display = 'flex';
+}
+
+function endSkillCheck() {
+    qteActive = false;
+    qteElapsed = 0;
+
+    qteOverlay.style.display = 'none';
+
+    qteNeedle.style.transform = 'rotate(0deg)';
+}
+
+function failSkillCheck() {
+    endSkillCheck();
+
+    anxiety = Math.min(maxAnxiety, anxiety + 15);
+
+    // RUNNER가 이미 있다면 중복 소환하지 않는다.
+    if (!runnerActive) {
+        spawnRunner();
+    }
+
+    qteNextTrigger = getNextQteDelay();
+}
+
+function resolveSkillCheck() {
+    if (!qteActive) return;
+
+    new Audio('./assets/audio/dbd-great-skill-check-skillcheck.mp3').play();
+
+    const angle = (qteElapsed / QTE_DURATION) * 360;
+
+    endSkillCheck();
+
+    // 대성공: 중앙의 좁은 구간
+    if (angle >= 169.2 && angle <= 190.8) {
+        qteNextTrigger = getNextQteDelay();
+        return;
+    }
+
+    // 성공: 대성공 구간 바깥의 넓은 구간
+    if (angle >= 144 && angle <= 216) {
+        closeBook();
+        return;
+    }
+
+    // 실패
+    failSkillCheck();
+}
 
 
 /* =====================================
@@ -2265,19 +2444,56 @@ function animate() {
         }
     }
 
-    // 불안도 관리
+    // =====================================
+    // 불안도 및 QTE 관리
+    // =====================================
+
     if (gameStarted) {
+
         if (isReading) {
-            anxiety = Math.max(
-                0,
-                anxiety - BOOK_ANXIETY_RECOVERY_RATE * delta
-            );
+
+            // QTE가 없을 때만 불안도 회복
+            if (!qteActive) {
+                anxiety = Math.max(
+                    0,
+                    anxiety - BOOK_ANXIETY_RECOVERY_RATE * delta
+                );
+
+                // 다음 QTE 대기
+                qteNextTrigger -= delta;
+
+                if (qteNextTrigger <= 0) {
+                    startSkillCheck();
+                }
+            }
+
+            // QTE 진행
+            if (qteActive) {
+                qteElapsed += delta;
+
+                const progress = Math.min(
+                    1,
+                    qteElapsed / QTE_DURATION
+                );
+
+                const angle = progress * 360;
+
+                qteNeedle.style.transform =
+                    `rotate(${angle}deg)`;
+
+                // 시간 초과 = 실패
+                if (qteElapsed >= QTE_DURATION) {
+                    failSkillCheck();
+                }
+            }
+
         } else {
             anxiety = Math.min(
                 maxAnxiety,
                 anxiety + anxietyIncreaseRate * delta
             );
         }
+    }
     }
 
     // 불안도 최대치 도달 시 게임 오버
@@ -2381,7 +2597,7 @@ function animate() {
 
     // 화면 렌더링
     composer.render();
-}
+
 
 
 
@@ -2460,4 +2676,21 @@ window.addEventListener('keydown', (event) => {
             );
             break;
     }
+});
+
+
+
+// =====================================
+// SKILL CHECK INPUT
+// =====================================
+
+window.addEventListener('keydown', (event) => {
+    if (event.code !== 'Space') return;
+    if (!qteActive) return;
+
+    event.preventDefault();
+
+    if (event.repeat) return;
+
+    resolveSkillCheck();
 });

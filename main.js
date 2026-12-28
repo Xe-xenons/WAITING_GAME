@@ -1183,7 +1183,11 @@ Object.assign(qteOverlay.style, {
     alignItems: 'center',
     justifyContent: 'center',
     background: 'rgba(0, 0, 0, 0.45)',
-    pointerEvents: 'none'
+    pointerEvents: 'auto',
+    touchAction: 'none',
+    userSelect: 'none',
+    WebkitTapHighlightColor: 'transparent',
+    cursor: 'pointer'
 });
 
 const qteContainer = document.createElement('div');
@@ -1245,7 +1249,9 @@ Object.assign(qteCenter.style, {
 
 const qteLabel = document.createElement('div');
 
-qteLabel.textContent = 'SPACE';
+fontSize: '14px',
+    letterSpacing, '2px'
+qteLabel.textContent = 'TAP / SPACE';
 
 Object.assign(qteLabel.style, {
     position: 'absolute',
@@ -1462,6 +1468,16 @@ function resolveSkillCheck() {
     // 실패
     failSkillCheck();
 }
+
+// 모바일 터치 및 마우스 입력
+qteContainer.addEventListener('pointerdown', (event) => {
+    if (!qteActive) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    resolveSkillCheck();
+});
 
 
 /* =====================================

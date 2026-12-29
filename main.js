@@ -176,7 +176,7 @@ audioLoader.load(
 const runnerAudio = new THREE.PositionalAudio(audioListener);
 
 audioLoader.load(
-    'assets/audio/fnaf-running.mp3',
+    'assets/audio/fnaf-4-breathing.mp3',
     (buffer) => {
         runnerAudio.setBuffer(buffer);
         runnerAudio.setLoop(true);
@@ -186,6 +186,85 @@ audioLoader.load(
         runnerAudio.setRolloffFactor(1.5);
     }
 );
+
+// =====================================
+// FNAF RUNNING SOUND
+// =====================================
+
+const runningSoundSource = new THREE.Object3D();
+camera.add(runningSoundSource);
+
+const runningAudio = new THREE.PositionalAudio(audioListener);
+
+runningSoundSource.add(runningAudio);
+
+let runningSoundReady = false;
+
+audioLoader.load(
+    'assets/audio/fnaf-running.mp3',
+    (buffer) => {
+        runningAudio.setBuffer(buffer);
+        runningAudio.setVolume(1.0);
+
+        // 거리별 음량 감소
+        runningAudio.setRefDistance(2);
+        runningAudio.setMaxDistance(15);
+        runningAudio.setRolloffFactor(1.5);
+
+        runningSoundReady = true;
+
+        console.log('[AUDIO] FNAF Running Sound Loaded');
+    }
+);
+
+// =====================================
+// RANDOM RUNNING SOUND
+// =====================================
+
+function playRandomRunningSound() {
+    if (!gameStarted) {
+        scheduleRunningSound();
+        return;
+    }
+
+    if (!runningSoundReady || runningAudio.isPlaying) {
+        scheduleRunningSound();
+        return;
+    }
+
+    // 랜덤 방향
+    const angle = Math.random() * Math.PI * 2;
+
+    // 랜덤 거리
+    const distance = 5 + Math.random() * 4;
+
+    const x = Math.sin(angle) * distance;
+    const z = -Math.cos(angle) * distance;
+
+    runningSoundSource.position.set(x, 0, z);
+
+    runningAudio.play();
+
+    console.log(
+        `[AUDIO] Running sound direction: ${angle.toFixed(2)}`
+    );
+}
+
+// 다음 재생까지 랜덤 대기
+function scheduleRunningSound() {
+    const delay = 20000 + Math.random() * 35000;
+
+    setTimeout(() => {
+        playRandomRunningSound();
+    }, delay);
+}
+
+// 사운드 종료 후 다음 재생 예약
+runningAudio.onEnded = () => {
+    scheduleRunningSound();
+};
+
+
 
 // 점프스케어 사운드
 const jumpscareAudio = new THREE.Audio(audioListener);
@@ -237,8 +316,56 @@ const maxAnxiety = 300;
 let anxietyIncreaseRate = 2;
 
 let isReading = false;
-const BOOK_ANXIETY_RECOVERY_RATE = 5;
+let BOOK_ANXIETY_RECOVERY_RATE = 3;
 
+// =====================================
+// DIFFICULTY SYSTEM
+// =====================================
+
+const DIFFICULTIES = {
+    easy: {
+        name: 'EASY',
+        recovery: 7,
+        anxietyRate: 1.4,
+        enemyInterval: 1.3
+    },
+
+    normal: {
+        name: 'NORMAL',
+        recovery: 3,
+        anxietyRate: 2,
+        enemyInterval: 1.0
+    },
+
+    hard: {
+        name: 'HARD',
+        recovery: 2,
+        anxietyRate: 2.4,
+        enemyInterval: 0.85
+    },
+
+    nightmare: {
+        name: 'NIGHTMARE',
+        recovery: 1,
+        anxietyRate: 3,
+        enemyInterval: 0.7
+    }
+};
+
+let selectedDifficulty = 'normal';
+let enemyIntervalMultiplier = 1.0;
+
+function applyDifficulty(difficultyKey) {
+    const settings = DIFFICULTIES[difficultyKey];
+
+    if (!settings) return;
+
+    selectedDifficulty = difficultyKey;
+
+    BOOK_ANXIETY_RECOVERY_RATE = settings.recovery;
+    anxietyIncreaseRate = settings.anxietyRate;
+    enemyIntervalMultiplier = settings.enemyInterval;
+}
 // =====================================
 // BOOK SKILL CHECK
 // =====================================
@@ -1648,7 +1775,9 @@ function getRunnerSpawnDelay() {
     const minDelay = 15 - progress * 4;
     const randomRange = 12 - progress * 4;
 
-    return minDelay + Math.random() * randomRange;
+    return (
+        minDelay + Math.random() * randomRange
+    ) * enemyIntervalMultiplier;
 }
 
 let runnerDistance = 27;
@@ -1961,7 +2090,7 @@ function triggerWatcherJumpscare() {
         cameraMoving = false;
 
         // 불안도 증가
-        anxiety = Math.min(maxAnxiety, anxiety + 25);
+        anxiety = Math.min(maxAnxiety, anxiety + 45);
 
         // WATCHER 다음 출현 시간
         watcherSpawnTimer = 40 + Math.random() * 20;
@@ -2154,8 +2283,8 @@ function updateRunner(delta) {
 // WATCHER AI
 // =====================================
 
-const WATCHER_SPEED = 0.4;
-const WATCHER_LOOK_ANXIETY_RATE = 3;
+const WATCHER_SPEED = 1;
+const WATCHER_LOOK_ANXIETY_RATE = 45;
 const WATCHER_READ_TIME = 4;
 const WATCHER_STOP_DISTANCE = 1.5;
 
@@ -2192,7 +2321,8 @@ function removeWatcher() {
     watcherReadTimer = 0;
     watcherIsBeingWatched = false;
 
-    watcherSpawnTimer = 30 + Math.random() * 15;
+    watcherSpawnTimer =
+        (30 + Math.random() * 15) * enemyIntervalMultiplier;
 }
 
 function updateWatcher(delta) {
@@ -2386,6 +2516,91 @@ bindMovementButton(moveCenterButton, 3);
 
 const startScreen = document.getElementById('start-screen');
 const startButton = document.getElementById('start-button');
+// =====================================
+// DIFFICULTY SELECT UI
+// =====================================
+
+const difficultyPanel = document.createElement('div');
+
+Object.assign(difficultyPanel.style, {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '10px',
+    margin: '20px auto',
+    width: 'min(90%, 360px)',
+    color: '#ddd',
+    fontFamily: 'Arial, sans-serif'
+});
+
+const difficultyTitle = document.createElement('div');
+
+difficultyTitle.textContent = 'SELECT DIFFICULTY';
+
+Object.assign(difficultyTitle.style, {
+    fontSize: '14px',
+    letterSpacing: '3px',
+    marginBottom: '5px'
+});
+
+difficultyPanel.appendChild(difficultyTitle);
+
+const difficultyButtons = {};
+
+for (const [key, settings] of Object.entries(DIFFICULTIES)) {
+    const button = document.createElement('button');
+
+    button.textContent = settings.name;
+
+    Object.assign(button.style, {
+        width: '100%',
+        padding: '12px',
+        background: key === 'normal'
+            ? '#343434'
+            : 'rgba(0,0,0,0.65)',
+        color: '#ddd',
+        border: key === 'normal'
+            ? '1px solid #ddd'
+            : '1px solid #555',
+        fontSize: '14px',
+        letterSpacing: '2px',
+        cursor: 'pointer',
+        transition: '0.2s'
+    });
+
+    button.addEventListener('click', () => {
+        applyDifficulty(key);
+
+        for (const [buttonKey, difficultyButton]
+            of Object.entries(difficultyButtons)) {
+
+            const selected = buttonKey === key;
+
+            difficultyButton.style.background = selected
+                ? '#343434'
+                : 'rgba(0,0,0,0.65)';
+
+            difficultyButton.style.border = selected
+                ? '1px solid #ddd'
+                : '1px solid #555';
+
+            difficultyButton.style.color = selected
+                ? '#fff'
+                : '#999';
+        }
+    });
+
+    difficultyButtons[key] = button;
+    difficultyPanel.appendChild(button);
+}
+
+startButton.parentElement.insertBefore(
+    difficultyPanel,
+    startButton
+);
+
+// 기본 난이도 NORMAL
+applyDifficulty('normal');
 
 const howToPlayScreen =
     document.getElementById('how-to-play-screen');
@@ -2410,7 +2625,19 @@ backToMenuButton.addEventListener('click', () => {
 
 // 게임 시작
 startButton.addEventListener('click', async () => {
+    // 선택한 난이도 적용
+    applyDifficulty(selectedDifficulty);
+
+    // 최초 적 등장 대기시간 적용
+    runnerSpawnTimer =
+        12 * enemyIntervalMultiplier;
+
+    watcherSpawnTimer =
+        45 * enemyIntervalMultiplier;
+
     gameStarted = true;
+
+    scheduleRunningSound();
 
     await audioListener.context.resume();
 

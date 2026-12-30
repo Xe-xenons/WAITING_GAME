@@ -435,7 +435,8 @@ let powerLevel = POWER_CAPACITY;
 const POWER_BASE_DRAIN = 0.01;
 const POWER_FLASHLIGHT_DRAIN = 0.025;
 const POWER_DOOR_DRAIN = 0.55;
-const POWER_CLASSROOM_LIGHT_DRAIN = 0.8;
+// 교실 조명은 WATCHER를 막아주는 강력한 수단인 만큼 전력을 빠르게 소모한다.
+const POWER_CLASSROOM_LIGHT_DRAIN = 2.5;
 
 const POWER_DIFFICULTY_MULTIPLIER = {
     easy: 0.7,
@@ -497,15 +498,13 @@ function updatePowerDisplay() {
     if (value === lastPowerDisplayValue) return;
     lastPowerDisplayValue = value;
 
-    const ratio = THREE.MathUtils.clamp(value / POWER_CAPACITY, 0, 1);
-    const percentage = ratio * 100;
-
     powerLabel.textContent = `POWER ${value}%`;
-    powerBarFill.style.width = `${percentage}%`;
+    const ratio = Math.max(0, Math.min(100, (powerLevel / POWER_CAPACITY) * 100));
+    powerBarFill.style.width = `${ratio}%`;
 
-    const color = ratio <= 0.15
+    const color = ratio <= 15
         ? '#d13a3a'
-        : ratio <= 0.4
+        : ratio <= 40
             ? '#d0a43a'
             : '#d8d8d8';
 
@@ -1396,7 +1395,7 @@ const originalRunnerJumpscareImageSrc =
     runnerJumpscareImage.getAttribute('src');
 
 const bookEyesJumpscareSrc =
-    'book-eyes-jumpscare.png';
+    'assets/images/book-eyes-jumpscare.webp';
 
 // 점프스케어가 시작되기 전에 눈 이미지를 미리 불러온다.
 const bookEyesJumpscarePreload = new Image();
@@ -1861,6 +1860,12 @@ function completeBookEscape() {
         bookEscapeTimeoutId = null;
     }
 
+    // 조명이 켜지면 진행 중인 눈 점프스케어도 즉시 종료한다.
+    runnerJumpscareScreen.classList.remove('active', 'book-eyes-mode');
+    runnerJumpscareScreen.hidden = true;
+    runnerJumpscareImage.setAttribute('src', originalRunnerJumpscareImageSrc);
+    jumpscareActive = false;
+
     if (bookCloseJumpscareAudio.isPlaying) {
         bookCloseJumpscareAudio.stop();
     }
@@ -1893,6 +1898,13 @@ function triggerBookRunnerJumpscare() {
     if (jumpscareActive || gameOver || gameCleared) return;
 
     bookEscapeActive = true;
+
+    // 이미 교실 조명이 켜져 있으면 눈 점프스케어를 발생시키지 않는다.
+    if (classroomLightOn) {
+        completeBookEscape();
+        return;
+    }
+
     jumpscareActive = true;
 
     runnerActive = false;
@@ -1923,6 +1935,9 @@ function triggerBookRunnerJumpscare() {
 
     // 눈 이미지가 확대된 뒤 조명으로 대응할 짧은 기회를 준다.
     setTimeout(() => {
+        // 조명으로 이미 탈출했다면 예약된 점프스케어 후속 처리를 중단한다.
+        if (!bookEscapeActive) return;
+
         runnerJumpscareScreen.classList.remove('active');
         runnerJumpscareScreen.classList.remove('book-eyes-mode');
         runnerJumpscareScreen.hidden = true;
@@ -2185,8 +2200,8 @@ let runnerSide = null;
 function getRunnerSpawnDelay() {
     const progress = Math.min(1, shiftElapsed / SHIFT_DURATION);
 
-    const minDelay = 15 - progress * 4;
-    const randomRange = 12 - progress * 4;
+    const minDelay = 12 - progress * 3;
+    const randomRange = 10 - progress * 3;
 
     return (
         minDelay + Math.random() * randomRange
@@ -2194,7 +2209,7 @@ function getRunnerSpawnDelay() {
 }
 
 let runnerDistance = 27;
-let runnerSpawnTimer = 12;
+let runnerSpawnTimer = 8;
 let runnerWarningShown = false;
 
 function spawnRunner() {
@@ -2636,14 +2651,10 @@ function updateRunner(delta) {
         runnerDistance <= RUNNER_DOOR_DISTANCE + 0.2
     ) {
         runnerRetreating = true;
-        // 모델의 팔과 몸통이 문 평면에 걸리지 않도록 충분히 바깥으로 빼낸다.
         runnerDistance = Math.max(
             runnerDistance,
-            RUNNER_DOOR_DISTANCE + 3.0
+            RUNNER_DOOR_DISTANCE + 2.2
         );
-        runner.position.x =
-            runnerSide === 'left' ? -runnerDistance : runnerDistance;
-        runner.position.y = 0;
 
         if (runnerAudio.isPlaying) {
             runnerAudio.stop();
@@ -2665,8 +2676,9 @@ function updateRunner(delta) {
 
         // 팔을 몸 쪽으로 접어 문을 관통하는 현상을 줄인다.
         arms.forEach(({ shoulder, elbow, side }) => {
-            shoulder.rotation.set(0, 0, side * 0.2);
-            elbow.rotation.set(-1.35, 0, 0);
+            shoulder.rotation.x = 0;
+            shoulder.rotation.z = side * 0.35;
+            elbow.rotation.x = -1.0;
         });
 
         legs.forEach(({ hip, knee }) => {
@@ -3012,7 +3024,7 @@ function toggleClassroomLights() {
             setClassroomLights(true);
         }
 
-        if (classroomLightOn && !jumpscareActive) {
+        if (classroomLightOn) {
             completeBookEscape();
         }
 
@@ -3310,7 +3322,7 @@ startButton.addEventListener('click', async () => {
 
     // 최초 적 등장 대기시간 적용
     runnerSpawnTimer =
-        12 * enemyIntervalMultiplier;
+        8 * enemyIntervalMultiplier;
 
     watcherSpawnTimer =
         45 * enemyIntervalMultiplier;

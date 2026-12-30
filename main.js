@@ -28,10 +28,14 @@ const renderer = new THREE.WebGLRenderer({
     antialias: false
 });
 
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+// Chromebook 우선 성능 설정: 내부 렌더링 픽셀 수와 그림자 비용을 낮춘다.
+const GAME_RENDER_PIXEL_RATIO = 0.75;
+const OUTLINE_RENDER_SCALE = 0.65;
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, GAME_RENDER_PIXEL_RATIO));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 
@@ -131,7 +135,7 @@ scene.add(ambient);
 const moonLight = new THREE.DirectionalLight(0x8296bd, 0.65);
 moonLight.position.set(-5, 7, -3);
 moonLight.castShadow = true;
-moonLight.shadow.mapSize.set(1024, 1024);
+moonLight.shadow.mapSize.set(512, 512);
 scene.add(moonLight);
 
 // 손전등
@@ -1327,6 +1331,10 @@ scene.traverse((object) => {
 });
 
 outlinePass.selectedObjects = outlineObjects;
+outlinePass.setSize(
+    Math.max(1, Math.floor(window.innerWidth * OUTLINE_RENDER_SCALE)),
+    Math.max(1, Math.floor(window.innerHeight * OUTLINE_RENDER_SCALE))
+);
 
 // =====================================
 // RUNNER WARNING UI
@@ -3256,9 +3264,15 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
 
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, GAME_RENDER_PIXEL_RATIO));
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
-    outlinePass.setSize(window.innerWidth, window.innerHeight);
+
+    // OutlinePass는 낮은 해상도에서 계산해 GPU 부담을 줄인다.
+    outlinePass.setSize(
+        Math.max(1, Math.floor(window.innerWidth * OUTLINE_RENDER_SCALE)),
+        Math.max(1, Math.floor(window.innerHeight * OUTLINE_RENDER_SCALE))
+    );
 });
 
 

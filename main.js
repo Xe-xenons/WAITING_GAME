@@ -1395,7 +1395,7 @@ const originalRunnerJumpscareImageSrc =
     runnerJumpscareImage.getAttribute('src');
 
 const bookEyesJumpscareSrc =
-    'assets/images/book-eyes-jumpscare.webp';
+    './book-eyes-jumpscare.webp';
 
 // 점프스케어가 시작되기 전에 눈 이미지를 미리 불러온다.
 const bookEyesJumpscarePreload = new Image();

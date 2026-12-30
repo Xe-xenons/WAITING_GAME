@@ -316,7 +316,7 @@ audioLoader.load(
 const bookWarningAudio = new THREE.Audio(audioListener);
 
 audioLoader.load(
-    'assets/audio/i-came.mp3',
+    './i-came.mp3',
     (buffer) => {
         bookWarningAudio.setBuffer(buffer);
         bookWarningAudio.setVolume(1.0);
@@ -327,7 +327,7 @@ audioLoader.load(
 const bookCloseJumpscareAudio = new THREE.Audio(audioListener);
 
 audioLoader.load(
-    'assets/audio/animatronic-in-door.mp3',
+    './animatronic-in-door.mp3',
     (buffer) => {
         bookCloseJumpscareAudio.setBuffer(buffer);
         bookCloseJumpscareAudio.setVolume(1.0);
@@ -449,8 +449,8 @@ Object.assign(powerPanel.style, {
     top: '16px',
     right: '16px',
     zIndex: '1200',
-    width: '160px',
-    padding: '10px 12px',
+    width: '230px',
+    padding: '15px 17px',
     boxSizing: 'border-box',
     color: '#eee',
     background: 'rgba(0, 0, 0, 0.78)',
@@ -462,15 +462,15 @@ Object.assign(powerPanel.style, {
 const powerLabel = document.createElement('div');
 powerLabel.textContent = 'POWER 100%';
 Object.assign(powerLabel.style, {
-    fontSize: '12px',
+    fontSize: '18px',
     fontWeight: 'bold',
-    marginBottom: '7px'
+    marginBottom: '10px'
 });
 
 const powerBar = document.createElement('div');
 Object.assign(powerBar.style, {
     width: '100%',
-    height: '7px',
+    height: '13px',
     background: '#333',
     overflow: 'hidden'
 });

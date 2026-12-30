@@ -429,7 +429,8 @@ function applyDifficulty(difficultyKey) {
 // SHARED POWER SYSTEM
 // =====================================
 
-let powerLevel = 100;
+const POWER_CAPACITY = 500;
+let powerLevel = POWER_CAPACITY;
 
 const POWER_BASE_DRAIN = 0.01;
 const POWER_FLASHLIGHT_DRAIN = 0.025;
@@ -460,7 +461,7 @@ Object.assign(powerPanel.style, {
 });
 
 const powerLabel = document.createElement('div');
-powerLabel.textContent = 'POWER 100%';
+powerLabel.textContent = `POWER ${POWER_CAPACITY}%`;
 Object.assign(powerLabel.style, {
     fontSize: '18px',
     fontWeight: 'bold',
@@ -496,12 +497,15 @@ function updatePowerDisplay() {
     if (value === lastPowerDisplayValue) return;
     lastPowerDisplayValue = value;
 
-    powerLabel.textContent = `POWER ${value}%`;
-    powerBarFill.style.width = `${value}%`;
+    const ratio = THREE.MathUtils.clamp(value / POWER_CAPACITY, 0, 1);
+    const percentage = ratio * 100;
 
-    const color = value <= 15
+    powerLabel.textContent = `POWER ${value}%`;
+    powerBarFill.style.width = `${percentage}%`;
+
+    const color = ratio <= 0.15
         ? '#d13a3a'
-        : value <= 40
+        : ratio <= 0.4
             ? '#d0a43a'
             : '#d8d8d8';
 
@@ -2632,10 +2636,14 @@ function updateRunner(delta) {
         runnerDistance <= RUNNER_DOOR_DISTANCE + 0.2
     ) {
         runnerRetreating = true;
+        // 모델의 팔과 몸통이 문 평면에 걸리지 않도록 충분히 바깥으로 빼낸다.
         runnerDistance = Math.max(
             runnerDistance,
-            RUNNER_DOOR_DISTANCE + 2.2
+            RUNNER_DOOR_DISTANCE + 3.0
         );
+        runner.position.x =
+            runnerSide === 'left' ? -runnerDistance : runnerDistance;
+        runner.position.y = 0;
 
         if (runnerAudio.isPlaying) {
             runnerAudio.stop();
@@ -2657,9 +2665,8 @@ function updateRunner(delta) {
 
         // 팔을 몸 쪽으로 접어 문을 관통하는 현상을 줄인다.
         arms.forEach(({ shoulder, elbow, side }) => {
-            shoulder.rotation.x = 0;
-            shoulder.rotation.z = side * 0.35;
-            elbow.rotation.x = -1.0;
+            shoulder.rotation.set(0, 0, side * 0.2);
+            elbow.rotation.set(-1.35, 0, 0);
         });
 
         legs.forEach(({ hip, knee }) => {

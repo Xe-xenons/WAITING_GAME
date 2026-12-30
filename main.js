@@ -335,6 +335,7 @@ function stopWatcherApproachSound() {
 // 책 장시간 독서 경고음
 const bookWarningAudio = new THREE.Audio(audioListener);
 
+
 audioLoader.load(
     './i-came.mp3',
     (buffer) => {
@@ -366,6 +367,31 @@ audioLoader.load(
 );
 
 
+
+// NIGHTMARE DEATH TIME BGM
+const nightmareBgm = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    './Artemis 13.mp3',
+    (buffer) => {
+        nightmareBgm.setBuffer(buffer);
+        nightmareBgm.setLoop(false);
+        nightmareBgm.setVolume(1.0);
+
+        nightmareBgm.onEnded(() => {
+            if (
+                selectedDifficulty === 'nightmare' &&
+                nightmareBgmStarted &&
+                !gameOver &&
+                !gameCleared
+            ) {
+                triggerGameClear();
+            }
+        });
+    }
+);
+
+
 // =====================================
 // 불안도 시스템
 // =====================================
@@ -376,8 +402,16 @@ let gameCleared = false;
 // 12 AM부터 6 AM까지 실제 6분
 const SHIFT_DURATION = 6 * 60;
 let shiftElapsed = 0;
+
+// NIGHTMARE 전용 진행 상태
+let nightmareBgmStarted = false;
 let anxiety = 0;
 const maxAnxiety = 300;
+
+
+let nightmareTransitionPlayed = false;
+
+
 
 let anxietyIncreaseRate = 2;
 
@@ -585,8 +619,18 @@ let qteNextTrigger = 0;
 
 const QTE_DURATION = 2.4;
 
+function getCurrentQteDuration() {
+    // NIGHTMARE는 기존보다 1.5배 빠르게
+    return selectedDifficulty === 'nightmare'
+        ? QTE_DURATION / 1.5
+        : QTE_DURATION;
+}
+
 function getNextQteDelay() {
-    return 8 + Math.random() * 7;
+    // NIGHTMARE는 QTE 종료 직후 다시 등장
+    return selectedDifficulty === 'nightmare'
+        ? 0.05
+        : 8 + Math.random() * 7;
 }
 flashlight.visible = true;
 
@@ -1242,6 +1286,73 @@ for (const side of [-1, 1]) {
 runner.add(runnerAudio);
 runner.visible = false;
 scene.add(runner);
+
+// NIGHTMARE 전용 오른쪽 RUNNER
+const runnerRight = runner.clone(true);
+runnerRight.visible = false;
+scene.add(runnerRight);
+
+// 원본 모델과 복제 모델의 각 부위를 연결한다.
+function mapRunnerParts(original, clone) {
+    const originalNodes = [];
+    const cloneNodes = [];
+
+    original.traverse(node => originalNodes.push(node));
+    clone.traverse(node => cloneNodes.push(node));
+
+    const map = new Map();
+
+    originalNodes.forEach((node, index) => {
+        map.set(node, cloneNodes[index]);
+    });
+
+    return {
+        torso: map.get(torso),
+        neck: map.get(neck),
+        head: map.get(head),
+        arms: arms.map(arm => ({
+            shoulder: map.get(arm.shoulder),
+            elbow: map.get(arm.elbow),
+            side: arm.side
+        })),
+        legs: legs.map(leg => ({
+            hip: map.get(leg.hip),
+            knee: map.get(leg.knee),
+            side: leg.side
+        }))
+    };
+}
+
+const runnerRightParts = mapRunnerParts(runner, runnerRight);
+
+// 오른쪽 RUNNER 전용 위치 기반 발소리
+const runnerRightAudio = new THREE.PositionalAudio(audioListener);
+runnerRight.add(runnerRightAudio);
+
+audioLoader.load(
+    'assets/audio/fnaf-4-breathing.mp3',
+    buffer => {
+        runnerRightAudio.setBuffer(buffer);
+        runnerRightAudio.setLoop(true);
+        runnerRightAudio.setVolume(0.9);
+        runnerRightAudio.setRefDistance(3);
+        runnerRightAudio.setMaxDistance(35);
+        runnerRightAudio.setRolloffFactor(1.5);
+    }
+);
+
+
+// 복제된 오디오 객체는 제거
+const clonedAudio = runnerRight.children.find(
+    child => child.isAudio
+);
+
+if (clonedAudio) {
+    runnerRight.remove(clonedAudio);
+}
+
+runnerRight.visible = false;
+scene.add(runnerRight);
 
 
 // =====================================
@@ -2023,9 +2134,11 @@ function failSkillCheck() {
 
     anxiety = Math.min(maxAnxiety, anxiety + 15);
 
-    // RUNNER가 이미 있다면 중복 소환하지 않는다.
-    if (!runnerActive) {
-        spawnRunner();
+    // NIGHTMARE에서는 실패해도 RUNNER를 추가 소환하지 않는다.
+    if (selectedDifficulty !== 'nightmare') {
+        if (!runnerActive) {
+            spawnRunner();
+        }
     }
 
     qteNextTrigger = getNextQteDelay();
@@ -2036,18 +2149,30 @@ function resolveSkillCheck() {
 
     new Audio('./assets/audio/dbd-great-skill-check-skillcheck.mp3').play();
 
-    const angle = (qteElapsed / QTE_DURATION) * 360;
+    const angle =
+        (qteElapsed / getCurrentQteDuration()) * 360;
 
     endSkillCheck();
 
-    // 대성공: 중앙의 좁은 구간
+    // 대성공
     if (angle >= 169.2 && angle <= 190.8) {
         qteNextTrigger = getNextQteDelay();
         return;
     }
 
-    // 성공: 대성공 구간 바깥의 넓은 구간
+    // 일반 성공
     if (angle >= 144 && angle <= 216) {
+
+        if (selectedDifficulty === 'nightmare') {
+            // NIGHTMARE: 배터리 1% 감소
+            powerLevel = Math.max(0, powerLevel - 1);
+            updatePowerDisplay();
+
+            qteNextTrigger = getNextQteDelay();
+            return;
+        }
+
+        // 기존 난이도는 책을 닫는다.
         closeBook();
         return;
     }
@@ -2239,6 +2364,41 @@ let runnerDistance = 27;
 let runnerSpawnTimer = 8;
 let runnerWarningShown = false;
 
+// NIGHTMARE 좌우 RUNNER 독립 상태
+const nightmareRunnerStates = {
+    left: {
+        side: 'left',
+        model: runner,
+        parts: {
+            torso,
+            neck,
+            head,
+            arms,
+            legs
+        },
+        audio: runnerAudio,
+        active: false,
+        retreating: false,
+        distance: 27,
+        spawnTimer: 0,
+        warningShown: false
+    },
+
+    right: {
+        side: 'right',
+        model: runnerRight,
+        parts: runnerRightParts,
+        audio: runnerRightAudio,
+        active: false,
+        retreating: false,
+        distance: 27,
+        spawnTimer: 0,
+        warningShown: false
+    }
+};
+
+let nightmareRunnerScheduleInitialized = false;
+
 function spawnRunner() {
     if (runnerActive || !gameStarted) return;
 
@@ -2265,6 +2425,31 @@ function spawnRunner() {
     }
 }
 
+function spawnNightmareRunner(state) {
+    if (state.active || !gameStarted || !nightmareBgmStarted) {
+        return;
+    }
+
+    state.active = true;
+    state.retreating = false;
+    state.distance = 27;
+    state.warningShown = false;
+
+    state.model.position.set(
+        state.side === 'left' ? -27 : 27,
+        0,
+        1.5
+    );
+
+    state.model.rotation.y =
+        state.side === 'left' ? -Math.PI / 2 : Math.PI / 2;
+
+    state.model.visible = true;
+
+    if (state.audio.buffer && !state.audio.isPlaying) {
+        state.audio.play();
+    }
+}
 
 function triggerRunnerJumpscare() {
     if (jumpscareActive) return;
@@ -2417,11 +2602,25 @@ function triggerGameClear() {
     }
 
     // 시간 확정
-    shiftElapsed = SHIFT_DURATION;
+    if (selectedDifficulty !== 'nightmare') {
+        shiftElapsed = SHIFT_DURATION;
+    }
 
     const clockDisplay = document.getElementById('clock');
+
     if (clockDisplay) {
-        clockDisplay.textContent = '6:00 AM';
+        clockDisplay.textContent =
+            selectedDifficulty === 'nightmare'
+                ? '2:00 AM'
+                : '6:00 AM';
+    }
+
+    // 클리어 화면 시간 표시
+    if (gameClearScreen.firstElementChild) {
+        gameClearScreen.firstElementChild.textContent =
+            selectedDifficulty === 'nightmare'
+                ? '2:00 AM'
+                : '6:00 AM';
     }
 
     // 적 정지
@@ -2458,6 +2657,12 @@ function triggerGameClear() {
         bookCloseJumpscareAudio
     ].forEach(audio => {
         if (audio.isPlaying) audio.stop();
+
+        if (nightmareBgm.isPlaying) {
+            nightmareBgm.stop();
+        }
+
+        
     });
 
     // 손전등 정지
@@ -2640,8 +2845,222 @@ function triggerGameOver() {
     }
 }
 
+function updateNightmareRunner(state, delta) {
+    const {
+        model,
+        parts,
+        audio,
+        side
+    } = state;
+
+    if (!state.active) {
+        state.spawnTimer -= delta;
+
+        if (state.spawnTimer <= 0) {
+            spawnNightmareRunner(state);
+        }
+
+        return;
+    }
+
+    // 책을 읽고 있다면 즉시 닫는다.
+    if (isReading) {
+        closeBook(false);
+    }
+
+    // 접근 경고
+    if (
+        state.distance <= RUNNER_WARNING_DISTANCE &&
+        !state.warningShown
+    ) {
+        state.warningShown = true;
+        showRunnerWarning(side);
+
+        if (warningAudio.buffer) {
+            if (warningAudio.isPlaying) {
+                warningAudio.stop();
+            }
+
+            warningAudio.play();
+        }
+    }
+
+    const activeDoor = runnerDoors[side];
+
+    // 문이 닫혔다면 퇴각 시작
+    if (
+        !state.retreating &&
+        activeDoor.targetClosed &&
+        state.distance <= RUNNER_DOOR_DISTANCE + 0.2
+    ) {
+        state.retreating = true;
+
+        state.distance = Math.max(
+            state.distance,
+            RUNNER_DOOR_DISTANCE + 2.2
+        );
+
+        if (audio.isPlaying) {
+            audio.stop();
+        }
+
+        state.warningShown = false;
+
+        const otherSide = side === 'left' ? 'right' : 'left';
+        const other = nightmareRunnerStates[otherSide];
+
+        if (other.active && other.warningShown && !other.retreating) {
+            showRunnerWarning(otherSide);
+        } else {
+            hideRunnerWarning();
+        }
+    }
+
+    // 퇴각
+    if (state.retreating) {
+        state.distance = Math.min(
+            27,
+            state.distance + RUNNER_RETREAT_SPEED * delta
+        );
+
+        model.position.x =
+            side === 'left'
+                ? -state.distance
+                : state.distance;
+
+        model.position.y = 0;
+
+        parts.arms.forEach(({ shoulder, elbow, side: armSide }) => {
+            shoulder.rotation.x = 0;
+            shoulder.rotation.z = armSide * 0.35;
+            elbow.rotation.x = -1.0;
+        });
+
+        parts.legs.forEach(({ hip, knee }) => {
+            hip.rotation.x = 0;
+            knee.rotation.x = 0;
+        });
+
+        parts.torso.rotation.set(0, 0, 0.12);
+        parts.neck.rotation.set(0, 0, -0.15);
+        parts.head.rotation.set(0, 0, 0);
+
+        if (state.distance >= 27) {
+            state.active = false;
+            state.retreating = false;
+            model.visible = false;
+
+            state.spawnTimer = 3 + Math.random() * 5;
+
+            const otherSide = side === 'left' ? 'right' : 'left';
+            const other = nightmareRunnerStates[otherSide];
+
+            if (other.active && other.warningShown && !other.retreating) {
+                showRunnerWarning(otherSide);
+            } else {
+                hideRunnerWarning();
+            }
+        }
+
+        return;
+    }
+
+    // 접근
+    if (state.distance > RUNNER_DOOR_DISTANCE) {
+        state.distance = Math.max(
+            RUNNER_DOOR_DISTANCE,
+            state.distance - RUNNER_SPEED * delta
+        );
+    }
+
+    model.position.x =
+        side === 'left'
+            ? -state.distance
+            : state.distance;
+
+    // 문이 열려 있으면 공격 성공
+    if (
+        state.distance <= RUNNER_DOOR_DISTANCE &&
+        !activeDoor.targetClosed
+    ) {
+        triggerRunnerJumpscare();
+        return;
+    }
+
+    // 독립 애니메이션
+    const time = performance.now() * 0.012;
+    const runningMotion = Math.sin(time);
+
+    parts.torso.rotation.z =
+        0.2 + Math.sin(time * 2) * 0.12;
+
+    parts.torso.rotation.x =
+        Math.sin(time) * 0.08;
+
+    model.position.y =
+        Math.abs(runningMotion) * 0.09;
+
+    parts.neck.rotation.z =
+        -0.25 + Math.sin(time * 1.3) * 0.18;
+
+    parts.neck.rotation.x =
+        Math.sin(time * 0.7) * 0.12;
+
+    parts.head.rotation.z =
+        Math.sin(time * 0.8) * 0.18;
+
+    parts.head.rotation.x =
+        Math.sin(time * 1.1) * 0.12;
+
+    parts.arms.forEach(({ shoulder, elbow, side: armSide }) => {
+        shoulder.rotation.x =
+            runningMotion * 0.8 * armSide;
+
+        shoulder.rotation.z =
+            armSide * 0.35 + Math.sin(time * 1.5) * 0.15;
+
+        elbow.rotation.x =
+            -0.5 + Math.max(0, runningMotion * armSide) * 0.8;
+    });
+
+    parts.legs.forEach(({ hip, knee, side: legSide }) => {
+        hip.rotation.x =
+            -runningMotion * 0.8 * legSide;
+
+        knee.rotation.x =
+            Math.max(0, runningMotion * legSide);
+    });
+}
+
 function updateRunner(delta) {
     if (!gameStarted || jumpscareActive) return;
+
+    // NIGHTMARE에서는 기존 단일 RUNNER AI 대신 독립 AI 두 개를 사용한다.
+    if (selectedDifficulty === 'nightmare') {
+        if (!nightmareBgmStarted) return;
+
+        if (!nightmareRunnerScheduleInitialized) {
+            nightmareRunnerStates.left.spawnTimer =
+                1.5 + Math.random() * 2;
+
+            nightmareRunnerStates.right.spawnTimer =
+                5 + Math.random() * 4;
+
+            nightmareRunnerScheduleInitialized = true;
+        }
+
+        updateNightmareRunner(
+            nightmareRunnerStates.left,
+            delta
+        );
+
+        updateNightmareRunner(
+            nightmareRunnerStates.right,
+            delta
+        );
+
+        return;
+    }
 
     // 책 읽기 화면은 전체 화면 오버레이이므로 RUNNER 모델을 가린다.
     // RUNNER가 생성된 즉시 책을 이벤트 없이 닫아 3D 장면을 다시 보여준다.
@@ -2726,6 +3145,15 @@ function updateRunner(delta) {
 
         if (runnerDistance >= 27) {
             runnerActive = false;
+            nightmareRunnerStates.left.active = false;
+            nightmareRunnerStates.right.active = false;
+
+            nightmareRunnerStates.left.model.visible = false;
+            nightmareRunnerStates.right.model.visible = false;
+
+            if (runnerRightAudio.isPlaying) {
+                runnerRightAudio.stop();
+            }
             runnerRetreating = false;
             runner.visible = false;
             runnerSpawnTimer = getRunnerSpawnDelay();
@@ -3320,6 +3748,13 @@ for (const [key, settings] of Object.entries(DIFFICULTIES)) {
                 ? '1px solid #ddd'
                 : '1px solid #555';
 
+            nightmareBgmStarted = false;
+            nightmareTransitionPlayed = false;
+
+            if (nightmareBgm.isPlaying) {
+                nightmareBgm.stop();
+            }
+
             difficultyButton.style.color = selected
                 ? '#fff'
                 : '#999';
@@ -3438,8 +3873,24 @@ function animate() {
             lastClockDisplayText = nextClockDisplayText;
         }
 
-        if (shiftElapsed >= SHIFT_DURATION) {
+        if (
+            selectedDifficulty !== 'nightmare' &&
+            shiftElapsed >= SHIFT_DURATION
+        ) {
             triggerGameClear();
+        }
+
+        // NIGHTMARE: 1 AM부터 DEATH TIME 시작
+        if (
+            selectedDifficulty === 'nightmare' &&
+            shiftElapsed >= 60
+        ) {
+            
+
+            if (!nightmareBgmStarted && nightmareBgm.buffer) {
+                nightmareBgmStarted = true;
+                nightmareBgm.play();
+            }
         }
     }
 
@@ -3495,9 +3946,11 @@ function animate() {
             if (isReading && qteActive) {
                 qteElapsed += delta;
 
+                const currentDuration = getCurrentQteDuration();
+
                 const progress = Math.min(
                     1,
-                    qteElapsed / QTE_DURATION
+                    qteElapsed / currentDuration
                 );
 
                 const angle = progress * 360;
@@ -3506,7 +3959,7 @@ function animate() {
                     `rotate(${angle}deg)`;
 
                 // 시간 초과 = 실패
-                if (qteElapsed >= QTE_DURATION) {
+                if (qteElapsed >= currentDuration) {
                     failSkillCheck();
                 }
             }
@@ -3541,7 +3994,16 @@ function animate() {
     anxietyPass.uniforms.anxiety.value = anxietyRatio;
 
     // 적 AI 업데이트
-    if (gameStarted && !gameOver && !gameCleared) {
+    const nightmareSafePhase =
+        selectedDifficulty === 'nightmare' &&
+        shiftElapsed < 60;
+
+    if (
+        gameStarted &&
+        !gameOver &&
+        !gameCleared &&
+        !nightmareSafePhase
+    ) {
         if (!DEBUG_DISABLE_RUNNER) {
             updateRunner(delta);
         }

@@ -312,6 +312,26 @@ audioLoader.load(
     }
 );
 
+// WATCHER 접근 발소리
+const watcherApproachAudio = new THREE.Audio(audioListener);
+let watcherApproachAudioReady = false;
+
+audioLoader.load(
+    'assets/audio/fnaf-1-footsteps.mp3',
+    (buffer) => {
+        watcherApproachAudio.setBuffer(buffer);
+        watcherApproachAudio.setLoop(true);
+        watcherApproachAudio.setVolume(0.75);
+        watcherApproachAudioReady = true;
+    }
+);
+
+function stopWatcherApproachSound() {
+    if (watcherApproachAudio.isPlaying) {
+        watcherApproachAudio.stop();
+    }
+}
+
 // 책 장시간 독서 경고음
 const bookWarningAudio = new THREE.Audio(audioListener);
 
@@ -429,7 +449,7 @@ function applyDifficulty(difficultyKey) {
 // SHARED POWER SYSTEM
 // =====================================
 
-const POWER_CAPACITY = 500;
+const POWER_CAPACITY = 100;
 let powerLevel = POWER_CAPACITY;
 
 const POWER_BASE_DRAIN = 0.01;
@@ -534,6 +554,10 @@ function updatePower(delta) {
     }
 
     drainRate *= POWER_DIFFICULTY_MULTIPLIER[selectedDifficulty] ?? 1;
+
+    // 전체 배터리 소모 속도 6배 감소
+    drainRate /= 6;
+
     powerLevel = Math.max(0, powerLevel - drainRate * delta);
 
     if (powerLevel <= 0) {
@@ -1908,6 +1932,8 @@ function triggerBookRunnerJumpscare() {
 
     jumpscareActive = true;
 
+    stopWatcherApproachSound();
+
     runnerActive = false;
     runner.visible = false;
 
@@ -2456,6 +2482,7 @@ function triggerWatcherJumpscare() {
     if (jumpscareActive || !watcherActive) return;
 
     jumpscareActive = true;
+    stopWatcherApproachSound();
     watcherActive = false;
     watcherRetreating = false;
     watcherLightRepelled = false;
@@ -2827,6 +2854,7 @@ function spawnWatcher() {
 
 function removeWatcher() {
     watcherActive = false;
+    stopWatcherApproachSound();
     watcher.visible = false;
 
     watcherIsBeingWatched = false;
@@ -2839,6 +2867,7 @@ function beginWatcherRetreat() {
     if (!watcherActive || watcherRetreating || watcherLightRepelled) return;
 
     watcherRetreating = true;
+    stopWatcherApproachSound();
     watcherRetreatProgress = 0;
     watcherIsBeingWatched = false;
 
@@ -2932,6 +2961,14 @@ function updateWatcher(delta) {
         0,
         camera.position.z - watcher.position.z
     );
+
+    // WATCHER 접근 중 발소리 재생
+    if (
+        watcherApproachAudioReady &&
+        !watcherApproachAudio.isPlaying
+    ) {
+        watcherApproachAudio.play();
+    }
 
     const distance = direction.length();
 

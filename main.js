@@ -3937,17 +3937,20 @@ function animate() {
             }
 
             // 자동으로 책이 닫힌 경우에는 아래 QTE 처리를 진행하지 않는다.
-            if (isReading && !qteActive) {
+            if (isReading) {
+                // QTE 진행 여부와 관계없이 동일한 속도로 불안도 회복
                 anxiety = Math.max(
                     0,
                     anxiety - BOOK_ANXIETY_RECOVERY_RATE * delta
                 );
 
-                // 다음 QTE 대기
-                qteNextTrigger -= delta;
+                // QTE가 진행 중이 아닐 때만 다음 QTE 대기
+                if (!qteActive) {
+                    qteNextTrigger -= delta;
 
-                if (qteNextTrigger <= 0) {
-                    startSkillCheck();
+                    if (qteNextTrigger <= 0) {
+                        startSkillCheck();
+                    }
                 }
             }
 

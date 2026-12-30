@@ -365,7 +365,7 @@ let isReading = false;
 let BOOK_ANXIETY_RECOVERY_RATE = 3;
 
 // 장시간 독서 이벤트 설정
-const BOOK_WARNING_DELAY = 30;
+const BOOK_WARNING_DELAY = 7;
 const BOOK_WARNING_GRACE_PERIOD = 4;
 const BOOK_JUMPSCARE_DURATION = 950;
 const BOOK_ESCAPE_WINDOW = 2500;
@@ -2171,8 +2171,10 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 const RUNNER_SPEED = 2.2;
 const RUNNER_WARNING_DISTANCE = 16;
 const RUNNER_DOOR_DISTANCE = 6.5;
+const RUNNER_RETREAT_SPEED = 8.5;
 
 let runnerActive = false;
+let runnerRetreating = false;
 let jumpscareActive = false;
 let runnerSide = null;
 
@@ -2195,6 +2197,7 @@ function spawnRunner() {
     if (runnerActive || !gameStarted) return;
 
     runnerActive = true;
+    runnerRetreating = false;
     runnerSide = Math.random() < 0.5 ? 'left' : 'right';
 
     runnerDistance = 27;
@@ -2621,6 +2624,73 @@ function updateRunner(delta) {
 
     const activeDoor = runnerDoors[runnerSide];
 
+    // 문 앞까지 도달한 RUNNER를 막아내면 즉시 문 바깥쪽으로 물러나게 한다.
+    // 문과 모델의 겹침을 막기 위해 퇴각 시작 시 안전거리를 먼저 확보한다.
+    if (
+        !runnerRetreating &&
+        activeDoor.targetClosed &&
+        runnerDistance <= RUNNER_DOOR_DISTANCE + 0.2
+    ) {
+        runnerRetreating = true;
+        runnerDistance = Math.max(
+            runnerDistance,
+            RUNNER_DOOR_DISTANCE + 2.2
+        );
+
+        if (runnerAudio.isPlaying) {
+            runnerAudio.stop();
+        }
+
+        hideRunnerWarning();
+    }
+
+    // 퇴각 중에는 문이 다시 열려도 공격을 재개하지 않고 완전히 사라진다.
+    if (runnerRetreating) {
+        runnerDistance = Math.min(
+            27,
+            runnerDistance + RUNNER_RETREAT_SPEED * delta
+        );
+
+        runner.position.x =
+            runnerSide === 'left' ? -runnerDistance : runnerDistance;
+        runner.position.y = 0;
+
+        // 팔을 몸 쪽으로 접어 문을 관통하는 현상을 줄인다.
+        arms.forEach(({ shoulder, elbow, side }) => {
+            shoulder.rotation.x = 0;
+            shoulder.rotation.z = side * 0.35;
+            elbow.rotation.x = -1.0;
+        });
+
+        legs.forEach(({ hip, knee }) => {
+            hip.rotation.x = 0;
+            knee.rotation.x = 0;
+        });
+
+        torso.rotation.set(0, 0, 0.12);
+        neck.rotation.set(0, 0, -0.15);
+        head.rotation.set(0, 0, 0);
+
+        if (runnerDistance >= 27) {
+            runnerActive = false;
+            runnerRetreating = false;
+            runner.visible = false;
+            runnerSpawnTimer = getRunnerSpawnDelay();
+
+            const messageElement = document.getElementById('message');
+            if (messageElement) {
+                messageElement.textContent = 'RUNNER HAS RETREATED';
+                setTimeout(() => {
+                    if (messageElement.textContent === 'RUNNER HAS RETREATED') {
+                        messageElement.textContent = '';
+                    }
+                }, 1400);
+            }
+        }
+
+        return;
+    }
+
     // RUNNER는 해당 출입문 앞까지만 접근한다.
     if (runnerDistance > RUNNER_DOOR_DISTANCE) {
         runnerDistance = Math.max(
@@ -2633,7 +2703,6 @@ function updateRunner(delta) {
         runnerSide === 'left' ? -runnerDistance : runnerDistance;
 
     // 문이 열려 있으면 접근 성공으로 판정한다.
-    // 닫혀 있으면 문 앞에서 대기하고, 문이 열릴 때 추격을 재개한다.
     if (
         runnerDistance <= RUNNER_DOOR_DISTANCE &&
         !activeDoor.targetClosed

@@ -1288,6 +1288,7 @@ runner.visible = false;
 scene.add(runner);
 
 // NIGHTMARE 전용 오른쪽 RUNNER
+runner.remove(runnerAudio);
 const runnerRight = runner.clone(true);
 runnerRight.visible = false;
 scene.add(runnerRight);
@@ -1324,6 +1325,7 @@ function mapRunnerParts(original, clone) {
 }
 
 const runnerRightParts = mapRunnerParts(runner, runnerRight);
+runner.add(runnerAudio);
 
 // 오른쪽 RUNNER 전용 위치 기반 발소리
 const runnerRightAudio = new THREE.PositionalAudio(audioListener);

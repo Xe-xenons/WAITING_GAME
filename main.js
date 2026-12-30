@@ -376,7 +376,7 @@ audioLoader.load(
     (buffer) => {
         nightmareBgm.setBuffer(buffer);
         nightmareBgm.setLoop(false);
-        nightmareBgm.setVolume(1.0);
+        nightmareBgm.setVolume(0.25);
 
         nightmareBgm.onEnded(() => {
             if (
@@ -620,16 +620,16 @@ let qteNextTrigger = 0;
 const QTE_DURATION = 2.4;
 
 function getCurrentQteDuration() {
-    // NIGHTMARE는 기존보다 1.5배 빠르게
-    return selectedDifficulty === 'nightmare'
-        ? QTE_DURATION / 1.5
-        : QTE_DURATION;
+    if (selectedDifficulty === 'nightmare') {
+        return QTE_DURATION * 2;
+    }
+
+    return QTE_DURATION;
 }
 
 function getNextQteDelay() {
-    // NIGHTMARE는 QTE 종료 직후 다시 등장
     return selectedDifficulty === 'nightmare'
-        ? 0.05
+        ? 1.0
         : 8 + Math.random() * 7;
 }
 flashlight.visible = true;
@@ -1933,6 +1933,9 @@ function openBook() {
     if (isReading || jumpscareActive || bookEscapeActive) return;
 
     isReading = true;
+    qteNextTrigger = selectedDifficulty === 'nightmare'
+        ? 1.0
+        : 0;
     bookReadElapsed = 0;
     bookWarningElapsed = 0;
     bookWarningTriggered = false;
@@ -2151,19 +2154,23 @@ function resolveSkillCheck() {
 
     new Audio('./assets/audio/dbd-great-skill-check-skillcheck.mp3').play();
 
+    const rotations = selectedDifficulty === 'nightmare' ? 720 : 360;
+
     const angle =
-        (qteElapsed / getCurrentQteDuration()) * 360;
+        (qteElapsed / getCurrentQteDuration()) * rotations;
+
+    const normalizedAngle = angle % 360;
 
     endSkillCheck();
 
     // 대성공
-    if (angle >= 169.2 && angle <= 190.8) {
+    if (normalizedAngle >= 169.2 && normalizedAngle <= 190.8) {
         qteNextTrigger = getNextQteDelay();
         return;
     }
 
     // 일반 성공
-    if (angle >= 144 && angle <= 216) {
+    if (normalizedAngle >= 144 && normalizedAngle <= 216) {
 
         if (selectedDifficulty === 'nightmare') {
             // NIGHTMARE: 배터리 1% 감소
@@ -3955,8 +3962,8 @@ function animate() {
                     qteElapsed / currentDuration
                 );
 
-                const angle = progress * 360;
-
+                const rotations = selectedDifficulty === 'nightmare' ? 720 : 360;
+                const angle = progress * rotations;
                 qteNeedle.style.transform =
                     `rotate(${angle}deg)`;
 

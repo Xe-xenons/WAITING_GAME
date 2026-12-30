@@ -365,7 +365,7 @@ let isReading = false;
 let BOOK_ANXIETY_RECOVERY_RATE = 3;
 
 // 장시간 독서 이벤트 설정
-const BOOK_WARNING_DELAY = 7;
+const BOOK_WARNING_DELAY = 15;
 const BOOK_WARNING_GRACE_PERIOD = 4;
 const BOOK_JUMPSCARE_DURATION = 950;
 const BOOK_ESCAPE_WINDOW = 2500;
@@ -1819,11 +1819,12 @@ function openBook() {
     updateBookPage();
 }
 
-function closeBook() {
+function closeBook(triggerBookEvent = true) {
     if (!isReading) return;
 
     // 일반 점프스케어/게임 종료가 책을 닫는 경우에는 책 이벤트를 중복 실행하지 않는다.
     const shouldTriggerBookEvent =
+        triggerBookEvent &&
         bookWarningTriggered &&
         gameStarted &&
         !gameOver &&
@@ -2614,6 +2615,12 @@ function triggerGameOver() {
 
 function updateRunner(delta) {
     if (!gameStarted || jumpscareActive) return;
+
+    // 책 읽기 화면은 전체 화면 오버레이이므로 RUNNER 모델을 가린다.
+    // RUNNER가 생성된 즉시 책을 이벤트 없이 닫아 3D 장면을 다시 보여준다.
+    if (runnerActive && isReading) {
+        closeBook(false);
+    }
 
     if (!runnerActive) {
         runnerSpawnTimer -= delta;

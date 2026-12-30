@@ -28,7 +28,7 @@ const renderer = new THREE.WebGLRenderer({
     antialias: false
 });
 
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -153,6 +153,26 @@ scene.add(flashlight.target);
 let flashlightOn = true;
 
 // =====================================
+// CLASSROOM LIGHTS
+// =====================================
+
+let classroomLightOn = false;
+const classroomLights = [];
+
+for (const [x, z] of [
+    [-3.2, -2.2],
+    [3.2, -2.2],
+    [-3.2, 2.2],
+    [3.2, 2.2]
+]) {
+    const light = new THREE.PointLight(0xffe8c8, 2.8, 12, 2);
+    light.position.set(x, 3.45, z);
+    light.visible = false;
+    scene.add(light);
+    classroomLights.push(light);
+}
+
+// =====================================
 // AUDIO SYSTEM
 // =====================================
 
@@ -201,7 +221,7 @@ runningSoundSource.add(runningAudio);
 let runningSoundReady = false;
 
 audioLoader.load(
-    'assets/audio/fnaf-running.mp3',
+    'assets/audio/fnaf-4-breathing.mp3',
     (buffer) => {
         runningAudio.setBuffer(buffer);
         runningAudio.setVolume(1.0);
@@ -288,6 +308,28 @@ audioLoader.load(
     }
 );
 
+// 책 장시간 독서 경고음
+const bookWarningAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/i-came.mp3',
+    (buffer) => {
+        bookWarningAudio.setBuffer(buffer);
+        bookWarningAudio.setVolume(1.0);
+    }
+);
+
+// 책을 닫았을 때 발생하는 RUNNER 점프스케어 효과음
+const bookCloseJumpscareAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/animatronic-in-door.mp3',
+    (buffer) => {
+        bookCloseJumpscareAudio.setBuffer(buffer);
+        bookCloseJumpscareAudio.setVolume(1.0);
+    }
+);
+
 // GAME OVER 사운드
 const gameOverAudio = new THREE.Audio(audioListener);
 
@@ -317,6 +359,18 @@ let anxietyIncreaseRate = 2;
 
 let isReading = false;
 let BOOK_ANXIETY_RECOVERY_RATE = 3;
+
+// 장시간 독서 이벤트 설정
+const BOOK_WARNING_DELAY = 30;
+const BOOK_WARNING_GRACE_PERIOD = 4;
+const BOOK_JUMPSCARE_DURATION = 950;
+const BOOK_ESCAPE_WINDOW = 2500;
+
+let bookReadElapsed = 0;
+let bookWarningElapsed = 0;
+let bookWarningTriggered = false;
+let bookEscapeActive = false;
+let bookEscapeTimeoutId = null;
 
 // =====================================
 // DIFFICULTY SYSTEM
@@ -366,6 +420,130 @@ function applyDifficulty(difficultyKey) {
     anxietyIncreaseRate = settings.anxietyRate;
     enemyIntervalMultiplier = settings.enemyInterval;
 }
+
+// =====================================
+// SHARED POWER SYSTEM
+// =====================================
+
+let powerLevel = 100;
+
+const POWER_BASE_DRAIN = 0.01;
+const POWER_FLASHLIGHT_DRAIN = 0.025;
+const POWER_DOOR_DRAIN = 0.55;
+const POWER_CLASSROOM_LIGHT_DRAIN = 0.8;
+
+const POWER_DIFFICULTY_MULTIPLIER = {
+    easy: 0.7,
+    normal: 1.0,
+    hard: 1.3,
+    nightmare: 1.6
+};
+
+const powerPanel = document.createElement('div');
+Object.assign(powerPanel.style, {
+    position: 'fixed',
+    top: '16px',
+    right: '16px',
+    zIndex: '1200',
+    width: '160px',
+    padding: '10px 12px',
+    boxSizing: 'border-box',
+    color: '#eee',
+    background: 'rgba(0, 0, 0, 0.78)',
+    border: '1px solid rgba(220, 220, 220, 0.35)',
+    fontFamily: 'Arial, sans-serif',
+    letterSpacing: '1px'
+});
+
+const powerLabel = document.createElement('div');
+powerLabel.textContent = 'POWER 100%';
+Object.assign(powerLabel.style, {
+    fontSize: '12px',
+    fontWeight: 'bold',
+    marginBottom: '7px'
+});
+
+const powerBar = document.createElement('div');
+Object.assign(powerBar.style, {
+    width: '100%',
+    height: '7px',
+    background: '#333',
+    overflow: 'hidden'
+});
+
+const powerBarFill = document.createElement('div');
+Object.assign(powerBarFill.style, {
+    width: '100%',
+    height: '100%',
+    background: '#d8d8d8',
+    transition: 'width 0.15s linear, background 0.15s linear'
+});
+
+powerBar.appendChild(powerBarFill);
+powerPanel.append(powerLabel, powerBar);
+powerPanel.hidden = true;
+document.body.appendChild(powerPanel);
+
+let lastPowerDisplayValue = -1;
+
+function updatePowerDisplay() {
+    // 표시값이 바뀐 경우에만 DOM을 갱신한다.
+    const value = Math.ceil(powerLevel);
+    if (value === lastPowerDisplayValue) return;
+    lastPowerDisplayValue = value;
+
+    powerLabel.textContent = `POWER ${value}%`;
+    powerBarFill.style.width = `${value}%`;
+
+    const color = value <= 15
+        ? '#d13a3a'
+        : value <= 40
+            ? '#d0a43a'
+            : '#d8d8d8';
+
+    powerBarFill.style.background = color;
+    powerLabel.style.color = color;
+}
+
+function updatePower(delta) {
+    if (!gameStarted || powerLevel <= 0) return;
+
+    let drainRate = POWER_BASE_DRAIN;
+
+    if (flashlightOn) {
+        drainRate += POWER_FLASHLIGHT_DRAIN;
+    }
+
+    if (runnerDoors.left.targetClosed) {
+        drainRate += POWER_DOOR_DRAIN;
+    }
+
+    if (runnerDoors.right.targetClosed) {
+        drainRate += POWER_DOOR_DRAIN;
+    }
+
+    if (classroomLightOn) {
+        drainRate += POWER_CLASSROOM_LIGHT_DRAIN;
+    }
+
+    drainRate *= POWER_DIFFICULTY_MULTIPLIER[selectedDifficulty] ?? 1;
+    powerLevel = Math.max(0, powerLevel - drainRate * delta);
+
+    if (powerLevel <= 0) {
+        powerLevel = 0;
+
+        // 전력이 바닥나면 모든 전력 장치를 정지시킨다.
+        if (flashlightOn) updateFlashlight(false);
+        runnerDoors.left.targetClosed = false;
+        runnerDoors.right.targetClosed = false;
+        setClassroomLights(false);
+    }
+
+    updatePowerDisplay();
+}
+
+updatePowerDisplay();
+
 // =====================================
 // BOOK SKILL CHECK
 // =====================================
@@ -725,6 +903,54 @@ box(0.12, 0.12, 3, darkWoodMat, 6, 2.8, 1.5);
 box(0.12, 2.8, 0.12, darkWoodMat, -6, 1.4, 0.06);
 box(0.12, 2.8, 0.12, darkWoodMat, -6, 1.4, 2.94);
 box(0.12, 0.12, 3, darkWoodMat, -6, 2.8, 1.5);
+
+// =====================================
+// RUNNER SECURITY DOORS
+// =====================================
+
+function createRunnerDoor(x) {
+    // 문은 위로 올라가며 열리고, 아래로 내려오며 닫힌다.
+    const mesh = box(
+        0.16, 2.62, 2.72,
+        metalMat,
+        x, 4.15, 1.5
+    );
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+
+    return {
+        mesh,
+        targetClosed: false,
+        progress: 0
+    };
+}
+
+const runnerDoors = {
+    left: createRunnerDoor(-6.04),
+    right: createRunnerDoor(6.04)
+};
+
+const RUNNER_DOOR_OPEN_Y = 4.15;
+const RUNNER_DOOR_CLOSED_Y = 1.42;
+
+function updateRunnerDoorAnimations(delta) {
+    for (const door of Object.values(runnerDoors)) {
+        const target = door.targetClosed ? 1 : 0;
+
+        door.progress = THREE.MathUtils.damp(
+            door.progress,
+            target,
+            7,
+            delta
+        );
+
+        door.mesh.position.y = THREE.MathUtils.lerp(
+            RUNNER_DOOR_OPEN_Y,
+            RUNNER_DOOR_CLOSED_Y,
+            door.progress
+        );
+    }
+}
 
 
 // =====================================
@@ -1122,6 +1348,13 @@ runnerWarning.style.pointerEvents = 'none';
 document.body.appendChild(runnerWarning);
 
 function showRunnerWarning(side) {
+
+    // NIGHTMARE에서는 방향 화살표 표시 안 함
+    if (selectedDifficulty === 'nightmare') {
+        runnerWarning.style.display = 'none';
+        return;
+    }
+
     runnerWarning.textContent =
         side === 'left' ? '←' : '→';
 
@@ -1133,7 +1366,6 @@ function showRunnerWarning(side) {
 
     runnerWarning.style.display = 'block';
 }
-
 function hideRunnerWarning() {
     runnerWarning.style.display = 'none';
 }
@@ -1145,9 +1377,53 @@ function hideRunnerWarning() {
 const runnerJumpscareScreen =
     document.getElementById('runner-jumpscare');
 
+const runnerJumpscareImage =
+    document.getElementById('runner-jumpscare-image');
 
+const originalRunnerJumpscareImageSrc =
+    runnerJumpscareImage.getAttribute('src');
 
+const bookEyesJumpscareSrc =
+    'assets/images/book-eyes-jumpscare.webp';
 
+// 점프스케어가 시작되기 전에 눈 이미지를 미리 불러온다.
+const bookEyesJumpscarePreload = new Image();
+bookEyesJumpscarePreload.src = bookEyesJumpscareSrc;
+
+// 기존 RUNNER 점프스케어 화면을 재사용하되, 책 이벤트에서는 눈 이미지 전용 확대 연출을 적용한다.
+const bookEyesJumpscareStyle = document.createElement('style');
+bookEyesJumpscareStyle.textContent = `
+    #runner-jumpscare.book-eyes-mode #runner-jumpscare-image {
+        width: 90vmin;
+        height: 90vmin;
+        max-width: none;
+        max-height: none;
+        object-fit: contain;
+        filter: contrast(1.65) brightness(1.05);
+    }
+
+    /* 눈 점프스케어에서는 전체 화면 흔들림과 글리치 애니메이션을 끈다. */
+    #runner-jumpscare.book-eyes-mode.active {
+        animation: none;
+    }
+
+    #runner-jumpscare.book-eyes-mode.active .runner-glitch {
+        animation: none;
+        opacity: 0.18;
+    }
+
+    #runner-jumpscare.book-eyes-mode.active #runner-jumpscare-image {
+        animation: book-eyes-zoom 0.95s cubic-bezier(0.12, 0.82, 0.2, 1) forwards;
+        will-change: transform;
+    }
+
+    @keyframes book-eyes-zoom {
+        0% { transform: scale(0.06); }
+        70% { transform: scale(1.15); }
+        100% { transform: scale(2.0); }
+    }
+`;
+document.head.appendChild(bookEyesJumpscareStyle);
 
 const bookPages = [
     {
@@ -1506,9 +1782,16 @@ nextBookPage.addEventListener('click', () => {
 function openBook() {
     if (!gameStarted || cameraMoving || gameOver || !flashlightOn) return;
     if (currentStation !== 2) return;
-    if (isReading || jumpscareActive) return;
+    if (isReading || jumpscareActive || bookEscapeActive) return;
 
     isReading = true;
+    bookReadElapsed = 0;
+    bookWarningElapsed = 0;
+    bookWarningTriggered = false;
+
+    if (bookWarningAudio.isPlaying) {
+        bookWarningAudio.stop();
+    }
 
     qteActive = false;
     qteElapsed = 0;
@@ -1528,16 +1811,131 @@ function openBook() {
 function closeBook() {
     if (!isReading) return;
 
+    // 일반 점프스케어/게임 종료가 책을 닫는 경우에는 책 이벤트를 중복 실행하지 않는다.
+    const shouldTriggerBookEvent =
+        bookWarningTriggered &&
+        gameStarted &&
+        !gameOver &&
+        !gameCleared &&
+        !jumpscareActive;
+
     isReading = false;
     bookWarningActive = false;
+
+    bookReadElapsed = 0;
+    bookWarningElapsed = 0;
+    bookWarningTriggered = false;
+
+    if (bookWarningAudio.isPlaying) {
+        bookWarningAudio.stop();
+    }
 
     endSkillCheck();
 
     bookOverlay.style.display = 'none';
 
-    if (watcherActive) {
-        watcherReadTimer = 0;
+    if (shouldTriggerBookEvent) {
+        triggerBookRunnerJumpscare();
     }
+}
+
+function completeBookEscape() {
+    if (!bookEscapeActive || !classroomLightOn) return;
+
+    bookEscapeActive = false;
+
+    if (bookEscapeTimeoutId !== null) {
+        clearTimeout(bookEscapeTimeoutId);
+        bookEscapeTimeoutId = null;
+    }
+
+    if (bookCloseJumpscareAudio.isPlaying) {
+        bookCloseJumpscareAudio.stop();
+    }
+
+    runnerActive = false;
+    runner.visible = false;
+
+    if (runnerAudio.isPlaying) {
+        runnerAudio.stop();
+    }
+
+    hideRunnerWarning();
+
+    // 생존했더라도 갑작스러운 조우로 불안도가 조금 상승한다.
+    anxiety = Math.min(maxAnxiety, anxiety + 15);
+    runnerSpawnTimer = getRunnerSpawnDelay();
+
+    const messageElement = document.getElementById('message');
+    if (messageElement) {
+        messageElement.textContent = 'RUNNER HAS RETREATED';
+        setTimeout(() => {
+            if (messageElement.textContent === 'RUNNER HAS RETREATED') {
+                messageElement.textContent = '';
+            }
+        }, 1400);
+    }
+}
+
+function triggerBookRunnerJumpscare() {
+    if (jumpscareActive || gameOver || gameCleared) return;
+
+    bookEscapeActive = true;
+    jumpscareActive = true;
+
+    runnerActive = false;
+    runner.visible = false;
+
+    if (runnerAudio.isPlaying) {
+        runnerAudio.stop();
+    }
+
+    hideRunnerWarning();
+
+    // 기존 RUNNER 점프스케어 화면에 책 이벤트 전용 눈 이미지를 잠시 적용한다.
+    runnerJumpscareImage.setAttribute('src', bookEyesJumpscareSrc);
+    runnerJumpscareScreen.classList.add('book-eyes-mode');
+    runnerJumpscareScreen.hidden = false;
+    runnerJumpscareScreen.classList.remove('active');
+
+    void runnerJumpscareScreen.offsetWidth;
+    runnerJumpscareScreen.classList.add('active');
+
+    if (bookCloseJumpscareAudio.buffer) {
+        if (bookCloseJumpscareAudio.isPlaying) {
+            bookCloseJumpscareAudio.stop();
+        }
+
+        bookCloseJumpscareAudio.play();
+    }
+
+    // 눈 이미지가 확대된 뒤 조명으로 대응할 짧은 기회를 준다.
+    setTimeout(() => {
+        runnerJumpscareScreen.classList.remove('active');
+        runnerJumpscareScreen.classList.remove('book-eyes-mode');
+        runnerJumpscareScreen.hidden = true;
+        runnerJumpscareImage.setAttribute('src', originalRunnerJumpscareImageSrc);
+
+        jumpscareActive = false;
+
+        // 이미 교실 조명이 켜져 있었다면 즉시 생존 처리한다.
+        if (classroomLightOn) {
+            completeBookEscape();
+            return;
+        }
+
+        const messageElement = document.getElementById('message');
+        if (messageElement) {
+            messageElement.textContent = 'TURN ON CLASSROOM LIGHTS! [L]';
+        }
+
+        bookEscapeTimeoutId = setTimeout(() => {
+            if (bookEscapeActive) {
+                bookEscapeActive = false;
+                triggerGameOver();
+            }
+        }, BOOK_ESCAPE_WINDOW);
+    }, BOOK_JUMPSCARE_DURATION);
 }
 
 bookOverlay.querySelector('#close-book-button')
@@ -1719,6 +2117,8 @@ function changeStation(index) {
 
     document.getElementById('message').textContent =
         stations[index].name;
+
+    updateSystemControlUI();
 }
 
 
@@ -1761,9 +2161,8 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 // =====================================
 
 const RUNNER_SPEED = 2.2;
-const RUNNER_RETREAT_TIME = 4;
 const RUNNER_WARNING_DISTANCE = 16;
-const RUNNER_DOOR_DISTANCE = 7.5;
+const RUNNER_DOOR_DISTANCE = 6.5;
 
 let runnerActive = false;
 let jumpscareActive = false;
@@ -1781,7 +2180,6 @@ function getRunnerSpawnDelay() {
 }
 
 let runnerDistance = 27;
-let runnerRetreatTimer = 0;
 let runnerSpawnTimer = 12;
 let runnerWarningShown = false;
 
@@ -1792,7 +2190,6 @@ function spawnRunner() {
     runnerSide = Math.random() < 0.5 ? 'left' : 'right';
 
     runnerDistance = 27;
-    runnerRetreatTimer = 0;
     runnerWarningShown = false;
 
     runner.position.set(
@@ -1809,19 +2206,6 @@ function spawnRunner() {
     if (runnerAudio.buffer && !runnerAudio.isPlaying) {
         runnerAudio.play();
     }
-}
-
-function removeRunner() {
-    runnerActive = false;
-    runner.visible = false;
-
-    if (runnerAudio.isPlaying) {
-        runnerAudio.stop();
-    }
-
-    hideRunnerWarning();
-
-    runnerSpawnTimer = getRunnerSpawnDelay();
 }
 
 
@@ -1967,6 +2351,13 @@ function triggerGameClear() {
 
     gameCleared = true;
     gameStarted = false;
+    updateSystemControlUI();
+    bookEscapeActive = false;
+
+    if (bookEscapeTimeoutId !== null) {
+        clearTimeout(bookEscapeTimeoutId);
+        bookEscapeTimeoutId = null;
+    }
 
     // 시간 확정
     shiftElapsed = SHIFT_DURATION;
@@ -1994,6 +2385,8 @@ function triggerGameClear() {
 
     runnerJumpscareScreen.hidden = true;
     runnerJumpscareScreen.classList.remove('active');
+    runnerJumpscareScreen.classList.remove('book-eyes-mode');
+    runnerJumpscareImage.setAttribute('src', originalRunnerJumpscareImageSrc);
 
     watcherJumpscareScreen.hidden = true;
     watcherJumpscareScreen.classList.remove('active');
@@ -2003,7 +2396,9 @@ function triggerGameClear() {
         runnerAudio,
         warningAudio,
         jumpscareAudio,
-        watcherJumpscareAudio
+        watcherJumpscareAudio,
+        bookWarningAudio,
+        bookCloseJumpscareAudio
     ].forEach(audio => {
         if (audio.isPlaying) audio.stop();
     });
@@ -2031,6 +2426,8 @@ function triggerWatcherJumpscare() {
 
     jumpscareActive = true;
     watcherActive = false;
+    watcherRetreating = false;
+    watcherLightRepelled = false;
 
     // 책 닫기
     closeBook();
@@ -2095,7 +2492,6 @@ function triggerWatcherJumpscare() {
         // WATCHER 다음 출현 시간
         watcherSpawnTimer = 40 + Math.random() * 20;
 
-        watcherReadTimer = 0;
         watcherIsBeingWatched = false;
 
         jumpscareActive = false;
@@ -2122,6 +2518,13 @@ function triggerGameOver() {
 
     gameOver = true;
     gameStarted = false;
+    updateSystemControlUI();
+    bookEscapeActive = false;
+
+    if (bookEscapeTimeoutId !== null) {
+        clearTimeout(bookEscapeTimeoutId);
+        bookEscapeTimeoutId = null;
+    }
 
     // 불안도 최종 확정
     anxiety = maxAnxiety;
@@ -2145,6 +2548,8 @@ function triggerGameOver() {
     // 점프스케어 화면 제거
     runnerJumpscareScreen.hidden = true;
     runnerJumpscareScreen.classList.remove('active');
+    runnerJumpscareScreen.classList.remove('book-eyes-mode');
+    runnerJumpscareImage.setAttribute('src', originalRunnerJumpscareImageSrc);
 
     watcherJumpscareScreen.hidden = true;
     watcherJumpscareScreen.classList.remove('active');
@@ -2157,6 +2562,9 @@ function triggerGameOver() {
     if (watcherJumpscareAudio.isPlaying) {
         watcherJumpscareAudio.stop();
     }
+
+    if (bookWarningAudio.isPlaying) bookWarningAudio.stop();
+    if (bookCloseJumpscareAudio.isPlaying) bookCloseJumpscareAudio.stop();
 
     // 손전등 조작 차단
     flashlight.visible = false;
@@ -2187,12 +2595,6 @@ function updateRunner(delta) {
         return;
     }
 
-    const sideIndex = runnerSide === 'left' ? 0 : 1;
-    const correctStation =
-        currentStation === sideIndex && !cameraMoving;
-
-    const flashlightOff = !flashlightOn;
-
     if (
         runnerDistance <= RUNNER_WARNING_DISTANCE &&
         !runnerWarningShown
@@ -2209,24 +2611,28 @@ function updateRunner(delta) {
         }
     }
 
-    if (correctStation && flashlightOff) {
-        runnerRetreatTimer += delta;
+    const activeDoor = runnerDoors[runnerSide];
 
-        if (runnerRetreatTimer >= RUNNER_RETREAT_TIME) {
-            removeRunner();
-            return;
-        }
-    } else {
-        runnerRetreatTimer = 0;
-    }
-
-    if (runnerRetreatTimer === 0) {
-        runnerDistance -= RUNNER_SPEED * delta;
+    // RUNNER는 해당 출입문 앞까지만 접근한다.
+    if (runnerDistance > RUNNER_DOOR_DISTANCE) {
+        runnerDistance = Math.max(
+            RUNNER_DOOR_DISTANCE,
+            runnerDistance - RUNNER_SPEED * delta
+        );
     }
 
     runner.position.x =
         runnerSide === 'left' ? -runnerDistance : runnerDistance;
 
+    // 문이 열려 있으면 접근 성공으로 판정한다.
+    // 닫혀 있으면 문 앞에서 대기하고, 문이 열릴 때 추격을 재개한다.
+    if (
+        runnerDistance <= RUNNER_DOOR_DISTANCE &&
+        !activeDoor.targetClosed
+    ) {
+        triggerRunnerJumpscare();
+        return;
+    }
 
     // =====================================
     // RUNNER ANIMATION
@@ -2234,19 +2640,16 @@ function updateRunner(delta) {
 
     const time = performance.now() * 0.012;
     const runningMotion = Math.sin(time);
-
     const runIntensity = 1.0;
 
     // 몸통 흔들림
     torso.rotation.z = 0.2 + Math.sin(time * 2) * 0.12;
     torso.rotation.x = Math.sin(time) * 0.08;
-
     runner.position.y = Math.abs(runningMotion) * 0.09;
 
     // 목과 머리
     neck.rotation.z = -0.25 + Math.sin(time * 1.3) * 0.18;
     neck.rotation.x = Math.sin(time * 0.7) * 0.12;
-
     head.rotation.z = Math.sin(time * 0.8) * 0.18;
     head.rotation.x = Math.sin(time * 1.1) * 0.12;
 
@@ -2254,10 +2657,8 @@ function updateRunner(delta) {
     arms.forEach(({ shoulder, elbow, side }) => {
         shoulder.rotation.x =
             runningMotion * 0.8 * side * runIntensity;
-
         shoulder.rotation.z =
             side * 0.35 + Math.sin(time * 1.5) * 0.15;
-
         elbow.rotation.x =
             -0.5 + Math.max(0, runningMotion * side) * 0.8;
     });
@@ -2266,16 +2667,9 @@ function updateRunner(delta) {
     legs.forEach(({ hip, knee, side }) => {
         hip.rotation.x =
             -runningMotion * 0.8 * side * runIntensity;
-
         knee.rotation.x =
             Math.max(0, runningMotion * side) * 1.0;
     });
-
-
-    if (runnerDistance <= RUNNER_DOOR_DISTANCE) {
-        triggerRunnerJumpscare();
-        return;
-    }
 }
 
 
@@ -2285,22 +2679,36 @@ function updateRunner(delta) {
 
 const WATCHER_SPEED = 1;
 const WATCHER_LOOK_ANXIETY_RATE = 45;
-const WATCHER_READ_TIME = 4;
 const WATCHER_STOP_DISTANCE = 1.5;
+const WATCHER_RETREAT_DISTANCE = 5.5;
+const WATCHER_RETREAT_SPEED = 4.5;
 
 let watcherActive = false;
 let watcherSpawnTimer = 45;
-let watcherReadTimer = 0;
 let watcherIsBeingWatched = false;
+let watcherRetreating = false;
+let watcherLightRepelled = false;
+let watcherRetreatProgress = 0;
+
+const watcherRetreatStart = new THREE.Vector3();
+const watcherRetreatTarget = new THREE.Vector3();
+const watcherRetreatDirection = new THREE.Vector3();
 
 const watcherLookRaycaster = new THREE.Raycaster();
 const watcherLookCenter = new THREE.Vector2(0, 0);
 
 function spawnWatcher() {
-    if (watcherActive || !gameStarted || isReading) return;
+    if (
+        watcherActive ||
+        !gameStarted ||
+        classroomLightOn
+    ) return;
 
     watcherActive = true;
-    watcherReadTimer = 0;
+    watcherRetreating = false;
+    watcherLightRepelled = false;
+    watcherRetreatProgress = 0;
+    watcher.rotation.set(0, 0, 0);
 
     // 교탁에 있을 때는 조금 더 교실 중앙에 생성
     const spawnZ = currentStation === 2 ? -1.5 : -5.5;
@@ -2318,19 +2726,73 @@ function removeWatcher() {
     watcherActive = false;
     watcher.visible = false;
 
-    watcherReadTimer = 0;
+    watcherIsBeingWatched = false;
+    watcherRetreating = false;
+    watcherLightRepelled = false;
+    watcher.rotation.set(0, 0, 0);
+}
+
+function beginWatcherRetreat() {
+    if (!watcherActive || watcherRetreating || watcherLightRepelled) return;
+
+    watcherRetreating = true;
+    watcherRetreatProgress = 0;
     watcherIsBeingWatched = false;
 
-    watcherSpawnTimer =
-        (30 + Math.random() * 15) * enemyIntervalMultiplier;
+    watcherRetreatStart.copy(watcher.position);
+
+    // 플레이어와 반대 방향으로 후퇴
+    watcherRetreatDirection
+        .subVectors(watcher.position, camera.position);
+    watcherRetreatDirection.y = 0;
+
+    if (watcherRetreatDirection.lengthSq() < 0.001) {
+        watcherRetreatDirection.set(0, 0, -1);
+    } else {
+        watcherRetreatDirection.normalize();
+    }
+
+    watcherRetreatTarget
+        .copy(watcherRetreatStart)
+        .addScaledVector(
+            watcherRetreatDirection,
+            WATCHER_RETREAT_DISTANCE
+        );
+}
+
+function updateWatcherRetreat(delta) {
+    watcherRetreatProgress +=
+        (WATCHER_RETREAT_SPEED * delta) / WATCHER_RETREAT_DISTANCE;
+
+    const t = THREE.MathUtils.clamp(watcherRetreatProgress, 0, 1);
+    const eased = t * t * (3 - 2 * t);
+    const recoil = Math.sin(t * Math.PI);
+
+    // 위치 자체를 이동시키고, 상체와 머리를 뒤로 젖혀 후퇴 연출
+    watcher.position.lerpVectors(
+        watcherRetreatStart,
+        watcherRetreatTarget,
+        eased
+    );
+
+    watcher.rotation.z = -0.22 * recoil;
+    watcherHead.rotation.x = -0.24 * recoil;
+    watcherHead.rotation.z = Math.sin(t * Math.PI * 3) * 0.08;
+
+    if (t >= 1) {
+        watcherRetreating = false;
+        watcherLightRepelled = true;
+        watcher.rotation.z = 0;
+        watcherHead.rotation.set(0, 0, 0);
+    }
 }
 
 function updateWatcher(delta) {
     if (!gameStarted || jumpscareActive) return;
 
-    // 출현 대기
+    // 교실 전체 조명이 켜져 있으면 WATCHER는 출현하지 않는다.
     if (!watcherActive) {
-        if (!isReading) {
+        if (!isReading && !classroomLightOn) {
             watcherSpawnTimer -= delta;
 
             if (watcherSpawnTimer <= 0) {
@@ -2341,19 +2803,25 @@ function updateWatcher(delta) {
         return;
     }
 
-    // 독서 중에는 접근하지 않음
-    if (isReading) {
-        watcherReadTimer += delta;
-
-        if (watcherReadTimer >= WATCHER_READ_TIME) {
-            removeWatcher();
-        }
-
+    // 조명으로 후퇴 중이면 애니메이션이 끝날 때까지 이동한다.
+    if (watcherRetreating) {
+        updateWatcherRetreat(delta);
         return;
     }
 
-    // 독서를 중단하면 독서 진행도 초기화
-    watcherReadTimer = 0;
+    // 조명이 켜진 순간 한 번 후퇴하고, 켜져 있는 동안 접근하지 않는다.
+    if (classroomLightOn) {
+        if (!watcherLightRepelled) {
+            beginWatcherRetreat();
+            updateWatcherRetreat(delta);
+        }
+
+        watcherIsBeingWatched = false;
+        return;
+    }
+
+    // 조명이 꺼지면 다시 접근할 수 있다.
+    watcherLightRepelled = false;
 
     // 플레이어를 향해 이동
     const direction = new THREE.Vector3(
@@ -2366,7 +2834,6 @@ function updateWatcher(delta) {
 
     if (distance > WATCHER_STOP_DISTANCE) {
         direction.normalize();
-
         watcher.position.addScaledVector(
             direction,
             WATCHER_SPEED * delta
@@ -2385,13 +2852,11 @@ function updateWatcher(delta) {
 
     // 머리의 미세한 움직임
     const time = performance.now() * 0.001;
-
     watcherHead.rotation.z = Math.sin(time * 1.3) * 0.08;
     watcherHead.rotation.x = Math.sin(time * 0.8) * 0.04;
 
     // 카메라 중앙에 WATCHER가 있는지 검사
     camera.updateMatrixWorld();
-
     watcherLookRaycaster.setFromCamera(
         watcherLookCenter,
         camera
@@ -2430,6 +2895,8 @@ const flashlightRaycaster = new THREE.Raycaster();
 const flashlightStatus = document.getElementById('flashlight-status');
 
 function updateFlashlight(on) {
+    if (on && powerLevel <= 0) return;
+
     flashlightOn = on;
     flashlight.visible = on;
 
@@ -2438,6 +2905,52 @@ function updateFlashlight(on) {
 
     flashlightStatus.style.color =
         on ? '#aaa' : '#555';
+}
+
+function setClassroomLights(on) {
+    if (on && powerLevel <= 0) return;
+
+    classroomLightOn = on;
+    classroomLights.forEach(light => {
+        light.visible = classroomLightOn;
+    });
+
+    updateSystemControlUI();
+}
+
+function toggleClassroomLights() {
+    if (!gameStarted || isReading) return;
+
+    // 책 이벤트 중에는 교실 조명을 켜는 행동만 생존 수단으로 허용한다.
+    if (bookEscapeActive) {
+        if (!classroomLightOn) {
+            if (powerLevel <= 0) return;
+            setClassroomLights(true);
+        }
+
+        if (classroomLightOn && !jumpscareActive) {
+            completeBookEscape();
+        }
+
+        return;
+    }
+
+    if (jumpscareActive) return;
+    if (!classroomLightOn && powerLevel <= 0) return;
+
+    setClassroomLights(!classroomLightOn);
+}
+
+function toggleRunnerDoor() {
+    if (!gameStarted || cameraMoving || isReading || jumpscareActive) return;
+    if (powerLevel <= 0) return;
+    if (currentStation !== 0 && currentStation !== 1) return;
+
+    const side = currentStation === 0 ? 'left' : 'right';
+    const door = runnerDoors[side];
+    door.targetClosed = !door.targetClosed;
+
+    updateSystemControlUI();
 }
 
 flashlightStatus.addEventListener('pointerdown', (event) => {
@@ -2506,8 +3019,91 @@ bindMovementButton(moveRightButton, 1);
 bindMovementButton(moveDeskButton, 2);
 bindMovementButton(moveCenterButton, 3);
 
+// =====================================
+// POWER SYSTEM CONTROLS
+// =====================================
 
+const systemControlPanel = document.createElement('div');
+Object.assign(systemControlPanel.style, {
+    position: 'fixed',
+    top: '82px',
+    right: '16px',
+    zIndex: '1200',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    width: '160px'
+});
 
+function styleSystemButton(button) {
+    Object.assign(button.style, {
+        width: '100%',
+        minHeight: '42px',
+        padding: '9px 10px',
+        color: '#eee',
+        background: 'rgba(0, 0, 0, 0.82)',
+        border: '1px solid rgba(220, 220, 220, 0.45)',
+        fontSize: '11px',
+        fontWeight: 'bold',
+        letterSpacing: '1px',
+        cursor: 'pointer',
+        touchAction: 'manipulation'
+    });
+}
+
+const doorControlButton = document.createElement('button');
+styleSystemButton(doorControlButton);
+doorControlButton.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleRunnerDoor();
+});
+
+const classroomLightButton = document.createElement('button');
+styleSystemButton(classroomLightButton);
+classroomLightButton.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleClassroomLights();
+});
+
+systemControlPanel.append(doorControlButton, classroomLightButton);
+systemControlPanel.hidden = true;
+document.body.appendChild(systemControlPanel);
+
+function updateSystemControlUI() {
+    const inDoorStation = currentStation === 0 || currentStation === 1;
+    const side = currentStation === 0 ? 'left' : 'right';
+    const door = runnerDoors[side];
+
+    powerPanel.hidden = !gameStarted;
+    systemControlPanel.hidden = !gameStarted;
+    doorControlButton.hidden = !gameStarted || !inDoorStation;
+    classroomLightButton.hidden = !gameStarted;
+
+    if (inDoorStation) {
+        doorControlButton.textContent =
+            `${side.toUpperCase()} DOOR : ${door.targetClosed ? 'OPEN' : 'CLOSE'} [E]`;
+        doorControlButton.style.borderColor = door.targetClosed
+            ? '#b58a55'
+            : 'rgba(220, 220, 220, 0.45)';
+    }
+
+    classroomLightButton.textContent =
+        `CLASS LIGHT : ${classroomLightOn ? 'ON' : 'OFF'} [L]`;
+    classroomLightButton.style.borderColor = classroomLightOn
+        ? '#e8d8a8'
+        : 'rgba(220, 220, 220, 0.45)';
+
+    const disabled = powerLevel <= 0;
+    doorControlButton.disabled = disabled;
+    classroomLightButton.disabled = disabled && !classroomLightOn;
+    doorControlButton.style.opacity = disabled ? '0.45' : '1';
+    classroomLightButton.style.opacity =
+        disabled && !classroomLightOn ? '0.45' : '1';
+}
+
+updateSystemControlUI();
 
 
 // =====================================
@@ -2636,6 +3232,7 @@ startButton.addEventListener('click', async () => {
         45 * enemyIntervalMultiplier;
 
     gameStarted = true;
+    updateSystemControlUI();
 
     scheduleRunningSound();
 
@@ -2670,6 +3267,8 @@ window.addEventListener('resize', () => {
 ===================================== */
 
 const clock = new THREE.Clock();
+const clockDisplayElement = document.getElementById('clock');
+let lastClockDisplayText = clockDisplayElement?.textContent ?? '';
 
 function animate() {
     requestAnimationFrame(animate);
@@ -2683,11 +3282,14 @@ function animate() {
         const gameHour = Math.floor(shiftElapsed / 60);
         const displayHour = gameHour === 0 ? 12 : gameHour;
 
-        const clockDisplay = document.getElementById('clock');
+        const nextClockDisplayText = `${displayHour}:00 AM`;
 
-        if (clockDisplay) {
-            clockDisplay.textContent =
-                `${displayHour}:00 AM`;
+        if (
+            clockDisplayElement &&
+            nextClockDisplayText !== lastClockDisplayText
+        ) {
+            clockDisplayElement.textContent = nextClockDisplayText;
+            lastClockDisplayText = nextClockDisplayText;
         }
 
         if (shiftElapsed >= SHIFT_DURATION) {
@@ -2703,8 +3305,33 @@ function animate() {
 
         if (isReading) {
 
-            // QTE가 없을 때만 불안도 회복
-            if (!qteActive) {
+            // 일정 시간 이상 책을 읽으면 첫 번째 경고음을 재생한다.
+            if (!bookWarningTriggered) {
+                bookReadElapsed += delta;
+
+                if (bookReadElapsed >= BOOK_WARNING_DELAY) {
+                    bookWarningTriggered = true;
+                    bookWarningElapsed = 0;
+
+                    if (bookWarningAudio.buffer) {
+                        if (bookWarningAudio.isPlaying) {
+                            bookWarningAudio.stop();
+                        }
+
+                        bookWarningAudio.play();
+                    }
+                }
+            } else {
+                // 경고 후에도 책을 계속 읽으면 잠시 뒤 강제로 책을 닫는다.
+                bookWarningElapsed += delta;
+
+                if (bookWarningElapsed >= BOOK_WARNING_GRACE_PERIOD) {
+                    closeBook();
+                }
+            }
+
+            // 자동으로 책이 닫힌 경우에는 아래 QTE 처리를 진행하지 않는다.
+            if (isReading && !qteActive) {
                 anxiety = Math.max(
                     0,
                     anxiety - BOOK_ANXIETY_RECOVERY_RATE * delta
@@ -2719,7 +3346,7 @@ function animate() {
             }
 
             // QTE 진행
-            if (qteActive) {
+            if (isReading && qteActive) {
                 qteElapsed += delta;
 
                 const progress = Math.min(
@@ -2752,6 +3379,15 @@ function animate() {
         triggerGameOver();
     }
 
+    // 문 애니메이션과 전력 소비
+    updateRunnerDoorAnimations(delta);
+
+    if (gameStarted && !gameOver && !gameCleared) {
+        updatePower(delta);
+    }
+
+    // 시스템 컨트롤 UI는 조작 상태가 바뀔 때만 갱신한다.
+
     // 복도 조명 업데이트
     updateCorridorLights(delta);
 
@@ -2769,8 +3405,9 @@ function animate() {
 
 
 
+    // 불안도가 거의 없을 때는 비용이 큰 OutlinePass를 비활성화한다.
+    outlinePass.enabled = anxietyRatio > 0.01;
     outlinePass.edgeStrength = anxietyRatio * 3.5;
-
     outlinePass.edgeThickness = 2.0;
 
     // 카메라 이동
@@ -2846,8 +3483,11 @@ function animate() {
 
         );
 
-    // 화면 렌더링
-    composer.render()
+    // 메뉴, 게임 오버, 점프스케어 오버레이가 화면을 덮을 때는
+    // 뒤쪽 3D 장면을 렌더링하지 않아 GPU 부하를 줄인다.
+    if (gameStarted && !gameOver && !gameCleared && !jumpscareActive) {
+        composer.render();
+    }
 
 }
 
@@ -2864,6 +3504,13 @@ function animate() {
 // =====================================
 
 window.addEventListener('keydown', (event) => {
+    // 책 이벤트에서는 점프스케어 도중에도 L 키로 교실 조명을 켤 수 있다.
+    if (bookEscapeActive && event.key.toLowerCase() === 'l') {
+        event.preventDefault();
+        if (!event.repeat) toggleClassroomLights();
+        return;
+    }
+
     if (!gameStarted || isReading || jumpscareActive) return;
     if (cameraMoving) return;
 
@@ -2894,6 +3541,14 @@ window.addEventListener('keydown', (event) => {
 
         case 'f':
             updateFlashlight(!flashlightOn);
+            return;
+
+        case 'e':
+            toggleRunnerDoor();
+            return;
+
+        case 'l':
+            toggleClassroomLights();
             return;
     }
 

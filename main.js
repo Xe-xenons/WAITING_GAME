@@ -411,7 +411,7 @@ let shiftElapsed = 0;
 // NIGHTMARE 전용 진행 상태
 let nightmareBgmStarted = false;
 let anxiety = 0;
-const maxAnxiety = 300;
+const maxAnxiety = 350;
 
 
 let nightmareTransitionPlayed = false;

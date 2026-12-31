@@ -180,6 +180,17 @@ camera.add(audioListener);
 
 const audioLoader = new THREE.AudioLoader();
 
+// 문 개폐 효과음
+const doorSlamAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/door-slamming-fnaf-1-sound-effects.mp3',
+    (buffer) => {
+        doorSlamAudio.setBuffer(buffer);
+        doorSlamAudio.setVolume(0.8);
+    }
+);
+
 // 중앙 경고음
 const warningAudio = new THREE.Audio(audioListener);
 
@@ -3578,6 +3589,11 @@ function toggleRunnerDoor(sideOverride = null) {
     }
 
     door.targetClosed = !door.targetClosed;
+    
+    // 문 개폐 효과음 재생
+    if (door.targetClosed) {
+        doorSlamAudio.play();
+    }
 
     updateSystemControlUI();
 }

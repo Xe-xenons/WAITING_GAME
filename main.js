@@ -3541,12 +3541,16 @@ function toggleClassroomLights() {
     setClassroomLights(!classroomLightOn);
 }
 
-function toggleRunnerDoor() {
+function toggleRunnerDoor(sideOverride = null) {
     if (!gameStarted || cameraMoving || isReading || jumpscareActive) return;
     if (powerLevel <= 0) return;
-    if (currentStation !== 0 && currentStation !== 1) return;
 
-    const side = currentStation === 0 ? 'left' : 'right';
+    const side = sideOverride ??
+        (currentStation === 0 ? 'left' :
+            currentStation === 1 ? 'right' : null);
+
+    if (!side) return;
+
     const otherSide = side === 'left' ? 'right' : 'left';
 
     const door = runnerDoors[side];
@@ -3702,7 +3706,7 @@ function updateSystemControlUI() {
 
     if (inDoorStation) {
         doorControlButton.textContent =
-            `${side.toUpperCase()} DOOR : ${door.targetClosed ? 'OPEN' : 'CLOSE'} [E]`;
+            `${side.toUpperCase()} DOOR : ${door.targetClosed ? 'OPEN' : 'CLOSE'} [${side === 'left' ? 'Q' : 'E'}]`;
         doorControlButton.style.borderColor = door.targetClosed
             ? '#b58a55'
             : 'rgba(220, 220, 220, 0.45)';
@@ -4226,8 +4230,12 @@ window.addEventListener('keydown', (event) => {
             updateFlashlight(!flashlightOn);
             return;
 
+        case 'q':
+            toggleRunnerDoor('left');
+            return;
+
         case 'e':
-            toggleRunnerDoor();
+            toggleRunnerDoor('right');
             return;
 
         case 'l':

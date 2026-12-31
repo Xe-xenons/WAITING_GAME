@@ -4004,7 +4004,10 @@ function animate() {
                 }
             }
 
-        } else {
+        } else if (
+            selectedDifficulty !== 'nightmare' ||
+            shiftElapsed >= 60
+        ) {
             anxiety = Math.min(
                 maxAnxiety,
                 anxiety + anxietyIncreaseRate * delta
@@ -4014,7 +4017,14 @@ function animate() {
 
 
     // 불안도 최대치 도달 시 게임 오버
-    if (gameStarted && anxiety >= maxAnxiety) {
+    if (
+        gameStarted &&
+        anxiety >= maxAnxiety &&
+        !(
+            selectedDifficulty === 'nightmare' &&
+            shiftElapsed < 60
+        )
+    ) {
         triggerGameOver();
     }
 

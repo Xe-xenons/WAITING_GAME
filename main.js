@@ -2476,6 +2476,25 @@ function triggerRunnerJumpscare() {
     jumpscareActive = true;
     runnerActive = false;
 
+    // NIGHTMARE RUNNER 상태 초기화
+    if (selectedDifficulty === 'nightmare') {
+        Object.values(nightmareRunnerStates).forEach(state => {
+            state.active = false;
+            state.retreating = false;
+            state.warningShown = false;
+            state.distance = 27;
+
+            state.model.visible = false;
+
+            if (state.audio.isPlaying) {
+                state.audio.stop();
+            }
+
+            // 점프스케어 직후 재공격 방지
+            state.spawnTimer = 8 + Math.random() * 5;
+        });
+    }
+
     closeBook();
 
     // RUNNER 모델 숨기기
@@ -2882,10 +2901,7 @@ function updateNightmareRunner(state, delta) {
         return;
     }
 
-    // 책을 읽고 있다면 즉시 닫는다.
-    if (isReading) {
-        closeBook(false);
-    }
+    
 
     // 접근 경고
     if (

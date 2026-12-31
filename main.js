@@ -519,7 +519,7 @@ audioLoader.load(
 const greedBgm = new THREE.Audio(audioListener);
 
 audioLoader.load(
-    './greed-.mp3',
+    './greed-bgm.mp3',
     (buffer) => {
         greedBgm.setBuffer(buffer);
         greedBgm.setLoop(true);

@@ -122,6 +122,74 @@ outlinePass.hiddenEdgeColor.set(0x000000);
 // Apply outlines last so their white edge color is not desaturated.
 composer.addPass(outlinePass);
 
+// =====================================
+// GREED 시야 오염 효과
+// =====================================
+
+const greedVisionPass = new ShaderPass({
+    uniforms: {
+        tDiffuse: { value: null },
+        time: { value: 0 },
+        strength: { value: 0 },
+        blackout: { value: 0 }
+    },
+
+    vertexShader: `
+        varying vec2 vUv;
+
+        void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix *
+                modelViewMatrix * vec4(position, 1.0);
+        }
+    `,
+
+    fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float time;
+        uniform float strength;
+        uniform float blackout;
+
+        varying vec2 vUv;
+
+        void main() {
+            vec4 color = texture2D(tDiffuse, vUv);
+
+            // 화면을 가로지르는 보랏빛 잔광
+            float wave = sin(
+                (vUv.x * 19.0 + vUv.y * 11.0 - time * 2.0) * 5.0
+            );
+
+            float streak = smoothstep(0.94, 1.0, wave);
+
+            float movement = sin(time * 3.0 + vUv.y * 20.0);
+            streak *= smoothstep(-0.2, 0.8, movement);
+
+            vec3 purple = vec3(0.55, 0.08, 0.95);
+
+            color.rgb += purple * streak * strength * 0.65;
+
+            // 약한 보라색 화면 왜곡
+            color.rgb = mix(
+                color.rgb,
+                color.rgb * vec3(0.75, 0.45, 1.2),
+                strength * 0.18
+            );
+
+            // 순간 암전
+            color.rgb *= (1.0 - blackout);
+
+            gl_FragColor = color;
+        }
+    `
+});
+
+composer.addPass(greedVisionPass);
+
+let greedVisionTime = 0;
+let greedBlackoutTimer = 0;
+let greedNextBlackout = 8;
+
 
 
 // =====================================
@@ -157,6 +225,12 @@ let flashlightOn = true;
 
 let classroomLightOn = false;
 const classroomLights = [];
+
+// GREED 전용 정전 시스템
+let greedBlackoutActive = false;
+let greedBlackoutElapsed = 0;
+let greedBlackoutNext = 30;
+let greedBlackoutRestore = false;
 
 for (const [x, z] of [
     [-3.2, -2.2],
@@ -398,6 +472,26 @@ audioLoader.load(
     }
 );
 
+// =====================================
+// GREED BGM
+// =====================================
+
+const greedBgm = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    './SOCIETY%20NEW%20TOP%201.mp3',
+    (buffer) => {
+        greedBgm.setBuffer(buffer);
+        greedBgm.setLoop(true);
+        greedBgm.setVolume(0.25);
+
+        console.log('[AUDIO] GREED BGM Loaded');
+    },
+    undefined,
+    (error) => {
+        console.error('[AUDIO] GREED BGM Load Failed:', error);
+    }
+);
 
 // =====================================
 // 불안도 시스템
@@ -468,6 +562,13 @@ const DIFFICULTIES = {
         recovery: 1,
         anxietyRate: 3,
         enemyInterval: 0.7
+    }, 
+
+    greed: {
+        name: 'GREED',
+        recovery: 0.5,
+        anxietyRate: 4.5,
+        enemyInterval: 0.5
     }
 };
 
@@ -503,7 +604,8 @@ const POWER_DIFFICULTY_MULTIPLIER = {
     easy: 0.7,
     normal: 1.0,
     hard: 1.3,
-    nightmare: 1.6
+    nightmare: 1.6,
+    greed: 2.0
 };
 
 const powerPanel = document.createElement('div');
@@ -1502,6 +1604,9 @@ runnerWarning.style.pointerEvents = 'none';
 
 document.body.appendChild(runnerWarning);
 
+// GREED 가짜 RUNNER 경고
+let greedFakeArrowTimer = 0;
+let greedFakeArrowNext = 5 + Math.random() * 7;
 function showRunnerWarning(side) {
 
     // NIGHTMARE에서는 방향 화살표 표시 안 함
@@ -2695,7 +2800,10 @@ function triggerGameClear() {
             nightmareBgm.stop();
         }
 
-        
+        if (greedBgm.isPlaying) {
+            greedBgm.stop();
+        }
+
     });
 
     // 손전등 정지
@@ -2861,6 +2969,10 @@ function triggerGameOver() {
 
     if (bookWarningAudio.isPlaying) bookWarningAudio.stop();
     if (bookCloseJumpscareAudio.isPlaying) bookCloseJumpscareAudio.stop();
+
+    if (greedBgm.isPlaying) {
+        greedBgm.stop();
+    }
 
     // 손전등 조작 차단
     flashlight.visible = false;
@@ -3520,6 +3632,7 @@ function setClassroomLights(on) {
 
 function toggleClassroomLights() {
     if (!gameStarted || isReading) return;
+    if (greedBlackoutActive) return;
 
     // 책 이벤트 중에는 교실 조명을 켜는 행동만 생존 수단으로 허용한다.
     if (bookEscapeActive) {
@@ -3888,6 +4001,15 @@ startButton.addEventListener('click', async () => {
 
     document.getElementById('movement-controls')
         .style.visibility = 'visible';
+
+    // GREED 전용 BGM
+    if (
+        selectedDifficulty === 'greed' &&
+        greedBgm.buffer &&
+        !greedBgm.isPlaying
+    ) {
+        greedBgm.play();
+    }
 });
 
 
@@ -3926,6 +4048,78 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
+
+    // GREED: 가짜 RUNNER 경고 화살표
+    if (
+        gameStarted &&
+        !gameOver &&
+        !gameCleared &&
+        selectedDifficulty === 'greed' &&
+        shiftElapsed >= 48
+    ) {
+        if (greedFakeArrowTimer > 0) {
+            greedFakeArrowTimer -= delta;
+
+            // 진짜 러너 경고가 나오면 가짜 타이머는 간섭하지 않는다.
+            if (greedFakeArrowTimer <= 0 && !runnerWarningShown) {
+                hideRunnerWarning();
+            }
+        } else {
+            greedFakeArrowNext -= delta;
+
+            if (greedFakeArrowNext <= 0) {
+                const fakeSide = Math.random() < 0.5
+                    ? 'left'
+                    : 'right';
+
+                // 실제 RUNNER 경고가 표시 중이면 가짜 경고 생략
+                if (!runnerWarningShown) {
+                    showRunnerWarning(fakeSide);
+                    greedFakeArrowTimer = 0.7 + Math.random() * 0.5;
+                }
+
+                greedFakeArrowNext = 3 + Math.random() * 4;
+            }
+        }
+    } else {
+        greedFakeArrowTimer = 0;
+        greedFakeArrowNext = 3 + Math.random() * 4;
+    }
+
+    // GREED 랜덤 정전 시스템
+    if (
+        gameStarted &&
+        !gameOver &&
+        !gameCleared &&
+        selectedDifficulty === 'greed'
+    ) {
+        if (greedBlackoutActive) {
+            greedBlackoutElapsed -= delta;
+
+            if (greedBlackoutElapsed <= 0) {
+                greedBlackoutActive = false;
+
+                if (greedBlackoutRestore && powerLevel > 0) {
+                    setClassroomLights(true);
+                }
+
+                greedBlackoutRestore = false;
+                greedBlackoutNext = 30 + Math.random() * 30;
+            }
+        } else {
+            greedBlackoutNext -= delta;
+
+            if (greedBlackoutNext <= 0 && classroomLightOn) {
+                greedBlackoutActive = true;
+                greedBlackoutElapsed = 5 + Math.random() * 5;
+                greedBlackoutRestore = true;
+
+                setClassroomLights(false);
+
+                console.warn('[GREED] CLASSROOM BLACKOUT!');
+            }
+        }
+    }
 
     // NIGHTMARE 전용 강화 손전등
     if (selectedDifficulty === 'nightmare') {
@@ -3989,17 +4183,11 @@ function animate() {
             if (!bookWarningTriggered) {
                 bookReadElapsed += delta;
 
-                if (bookReadElapsed >= BOOK_WARNING_DELAY) {
-                    bookWarningTriggered = true;
-                    bookWarningElapsed = 0;
+                const warningDelay = selectedDifficulty === 'greed'
+                    ? 5
+                    : BOOK_WARNING_DELAY;
 
-                    if (bookWarningAudio.buffer) {
-                        if (bookWarningAudio.isPlaying) {
-                            bookWarningAudio.stop();
-                        }
-
-                        bookWarningAudio.play();
-                    }
+                if (bookReadElapsed >= warningDelay) {
                 }
             } else {
                 // 경고 후에도 책을 계속 읽으면 잠시 뒤 강제로 책을 닫는다.
@@ -4018,49 +4206,55 @@ function animate() {
                     anxiety - BOOK_ANXIETY_RECOVERY_RATE * delta
                 );
 
-                // QTE가 진행 중이 아닐 때만 다음 QTE 대기
-                if (!qteActive) {
-                    qteNextTrigger -= delta;
+                // QTE는 GREED에서 비활성화
+                if (selectedDifficulty !== 'greed') {
+                    // QTE가 진행 중이 아닐 때만 다음 QTE 대기
+                    if (!qteActive) {
+                        qteNextTrigger -= delta;
 
-                    if (qteNextTrigger <= 0) {
-                        startSkillCheck();
+                        if (qteNextTrigger <= 0) {
+                            startSkillCheck();
+                        }
+                    }
+
+                    // QTE 진행
+                    if (isReading && qteActive) {
+                        qteElapsed += delta;
+
+                        const currentDuration = getCurrentQteDuration();
+
+                        const progress = Math.min(
+                            1,
+                            qteElapsed / currentDuration
+                        );
+
+                        const rotations = selectedDifficulty === 'nightmare' ? 720 : 360;
+                        const angle = progress * rotations;
+
+                        qteNeedle.style.transform = `rotate(${angle}deg)`;
+
+                        if (qteElapsed >= currentDuration) {
+                            failSkillCheck();
+                        }
                     }
                 }
-            }
-
-            // QTE 진행
-            if (isReading && qteActive) {
-                qteElapsed += delta;
-
-                const currentDuration = getCurrentQteDuration();
-
-                const progress = Math.min(
-                    1,
-                    qteElapsed / currentDuration
-                );
-
-                const rotations = selectedDifficulty === 'nightmare' ? 720 : 360;
-                const angle = progress * rotations;
-                qteNeedle.style.transform =
-                    `rotate(${angle}deg)`;
-
-                // 시간 초과 = 실패
-                if (qteElapsed >= currentDuration) {
-                    failSkillCheck();
+                else {
+                    qteActive = false;
+                    qteElapsed = 0;
+                    qteOverlay.style.display = 'none';
                 }
-            }
 
-        } else if (
-            selectedDifficulty !== 'nightmare' ||
-            shiftElapsed >= 60
-        ) {
-            anxiety = Math.min(
-                maxAnxiety,
-                anxiety + anxietyIncreaseRate * delta
-            );
+            } else if (
+                selectedDifficulty !== 'nightmare' ||
+                shiftElapsed >= 60
+            ) {
+                anxiety = Math.min(
+                    maxAnxiety,
+                    anxiety + anxietyIncreaseRate * delta
+                );
+            }
         }
     }
-
 
     // 불안도 최대치 도달 시 게임 오버
     if (
@@ -4088,6 +4282,38 @@ function animate() {
 
     const anxietyRatio = anxiety / maxAnxiety;
     anxietyPass.uniforms.anxiety.value = anxietyRatio;
+
+    // GREED: 48초 이후 시야 오염
+    if (
+        gameStarted &&
+        !gameOver &&
+        !gameCleared &&
+        selectedDifficulty === 'greed' &&
+        shiftElapsed >= 48
+    ) {
+        greedVisionTime += delta;
+
+        greedVisionPass.uniforms.time.value = greedVisionTime;
+        greedVisionPass.uniforms.strength.value = 1.0;
+
+        if (greedBlackoutTimer > 0) {
+            greedBlackoutTimer -= delta;
+
+            greedVisionPass.uniforms.blackout.value = 1.0;
+        } else {
+            greedVisionPass.uniforms.blackout.value = 0;
+
+            greedNextBlackout -= delta;
+
+            if (greedNextBlackout <= 0) {
+                greedBlackoutTimer = 0.25 + Math.random() * 0.45;
+                greedNextBlackout = 6 + Math.random() * 9;
+            }
+        }
+    } else {
+        greedVisionPass.uniforms.strength.value = 0;
+        greedVisionPass.uniforms.blackout.value = 0;
+    }
 
     // 적 AI 업데이트
     const nightmareSafePhase =

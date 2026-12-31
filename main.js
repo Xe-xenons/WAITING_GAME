@@ -224,7 +224,7 @@ composer.addPass(greedVisionPass);
 
 
 
-composer.addPass(greedVisionPass);
+
 
 let greedVisionTime = 0;
 let greedBlackoutTimer = 0;
@@ -2586,7 +2586,11 @@ function spawnRunner() {
 }
 
 function spawnNightmareRunner(state) {
-    if (state.active || !gameStarted || !nightmareBgmStarted) {
+    if (
+        state.active ||
+        !gameStarted ||
+        (selectedDifficulty === 'nightmare' && !nightmareBgmStarted)
+    ) {
         return;
     }
 
@@ -2618,7 +2622,7 @@ function triggerRunnerJumpscare() {
     runnerActive = false;
 
     // NIGHTMARE RUNNER 상태 초기화
-    if (selectedDifficulty === 'nightmare') {
+    if (['nightmare', 'greed'].includes(selectedDifficulty)) {
         Object.values(nightmareRunnerStates).forEach(state => {
             state.active = false;
             state.retreating = false;
@@ -2825,26 +2829,7 @@ function triggerGameClear() {
     watcherJumpscareScreen.hidden = true;
     watcherJumpscareScreen.classList.remove('active');
 
-    // 사운드 정지
-    [
-        runnerAudio,
-        warningAudio,
-        jumpscareAudio,
-        watcherJumpscareAudio,
-        bookWarningAudio,
-        bookCloseJumpscareAudio
-    ].forEach(audio => {
-        if (audio.isPlaying) audio.stop();
-
-        if (nightmareBgm.isPlaying) {
-            nightmareBgm.stop();
-        }
-
-        if (greedBgm.isPlaying) {
-            greedBgm.stop();
-        }
-
-    });
+    
 
     // 손전등 정지
     flashlight.visible = false;
@@ -2978,7 +2963,18 @@ function triggerGameOver() {
     watcherActive = false;
 
     runner.visible = false;
+    runnerRight.visible = false;
     watcher.visible = false;
+
+    Object.values(nightmareRunnerStates).forEach(state => {
+        state.active = false;
+        state.retreating = false;
+        state.warningShown = false;
+
+        if (state.audio.isPlaying) {
+            state.audio.stop();
+        }
+    });
 
     // 카메라 이동 중단
     cameraMoving = false;
@@ -3225,9 +3221,16 @@ function updateNightmareRunner(state, delta) {
 function updateRunner(delta) {
     if (!gameStarted || jumpscareActive) return;
 
-    // NIGHTMARE에서는 기존 단일 RUNNER AI 대신 독립 AI 두 개를 사용한다.
-    if (selectedDifficulty === 'nightmare') {
-        if (!nightmareBgmStarted) return;
+    // NIGHTMARE와 GREED는 독립 RUNNER AI 두 개를 사용한다.
+    if (['nightmare', 'greed'].includes(selectedDifficulty)) {
+
+        // NIGHTMARE만 BGM 시작을 기다린다.
+        if (
+            selectedDifficulty === 'nightmare' &&
+            !nightmareBgmStarted
+        ) {
+            return;
+        }
 
         if (!nightmareRunnerScheduleInitialized) {
             nightmareRunnerStates.left.spawnTimer =
@@ -3344,8 +3347,19 @@ function updateRunner(delta) {
             if (runnerRightAudio.isPlaying) {
                 runnerRightAudio.stop();
             }
-            runnerRetreating = false;
             runner.visible = false;
+            runnerRight.visible = false;
+            watcher.visible = false;
+
+            Object.values(nightmareRunnerStates).forEach(state => {
+                state.active = false;
+                state.retreating = false;
+                state.warningShown = false;
+
+                if (state.audio.isPlaying) {
+                    state.audio.stop();
+                }
+            });
             runnerSpawnTimer = getRunnerSpawnDelay();
 
             const messageElement = document.getElementById('message');
@@ -3711,7 +3725,7 @@ function toggleRunnerDoor(sideOverride = null) {
 
     // NIGHTMARE에서는 양쪽 문을 동시에 닫을 수 없다.
     if (
-        selectedDifficulty === 'nightmare' &&
+        ['nightmare', 'greed'].includes(selectedDifficulty) &&
         !door.targetClosed &&
         (otherDoor.targetClosed || otherDoor.progress > 0.02)
     ) {
@@ -4228,6 +4242,7 @@ function animate() {
                     : BOOK_WARNING_DELAY;
 
                 if (bookReadElapsed >= warningDelay) {
+                    triggerBookWarning();   
                 }
             } else {
                 // 경고 후에도 책을 계속 읽으면 잠시 뒤 강제로 책을 닫는다.

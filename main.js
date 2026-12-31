@@ -368,11 +368,11 @@ audioLoader.load(
 
 
 
-// NIGHTMARE DEATH TIME BGM
+// NIGHTMARE BGM
 const nightmareBgm = new THREE.Audio(audioListener);
 
 audioLoader.load(
-    './Artemis 13.mp3',
+    './nightmare-bgm.mp3',
     (buffer) => {
         nightmareBgm.setBuffer(buffer);
         nightmareBgm.setLoop(false);
@@ -388,6 +388,16 @@ audioLoader.load(
                 triggerGameClear();
             }
         });
+
+        // 게임 시작 전에 음악 로딩이 끝난 경우도 처리
+        if (
+            gameStarted &&
+            selectedDifficulty === 'nightmare' &&
+            !nightmareBgmStarted
+        ) {
+            nightmareBgmStarted = true;
+            nightmareBgm.play();
+        }
     }
 );
 
@@ -3524,7 +3534,26 @@ function toggleRunnerDoor() {
     if (currentStation !== 0 && currentStation !== 1) return;
 
     const side = currentStation === 0 ? 'left' : 'right';
+    const otherSide = side === 'left' ? 'right' : 'left';
+
     const door = runnerDoors[side];
+    const otherDoor = runnerDoors[otherSide];
+
+    // NIGHTMARE에서는 양쪽 문을 동시에 닫을 수 없다.
+    if (
+        selectedDifficulty === 'nightmare' &&
+        !door.targetClosed &&
+        (otherDoor.targetClosed || otherDoor.progress > 0.02)
+    ) {
+        const messageElement = document.getElementById('message');
+
+        if (messageElement) {
+            messageElement.textContent = 'OTHER DOOR IS STILL CLOSED';
+        }
+
+        return;
+    }
+
     door.targetClosed = !door.targetClosed;
 
     updateSystemControlUI();
@@ -3822,6 +3851,16 @@ startButton.addEventListener('click', async () => {
 
     await audioListener.context.resume();
 
+    // NIGHTMARE는 게임 시작과 동시에 BGM 재생
+    if (
+        selectedDifficulty === 'nightmare' &&
+        nightmareBgm.buffer &&
+        !nightmareBgmStarted
+    ) {
+        nightmareBgmStarted = true;
+        nightmareBgm.play();
+    }
+
     startScreen.style.display = 'none';
     howToPlayScreen.hidden = true;
 
@@ -3889,18 +3928,7 @@ function animate() {
             triggerGameClear();
         }
 
-        // NIGHTMARE: 1 AM부터 DEATH TIME 시작
-        if (
-            selectedDifficulty === 'nightmare' &&
-            shiftElapsed >= 60
-        ) {
-            
-
-            if (!nightmareBgmStarted && nightmareBgm.buffer) {
-                nightmareBgmStarted = true;
-                nightmareBgm.play();
-            }
-        }
+        
     }
 
     // =====================================

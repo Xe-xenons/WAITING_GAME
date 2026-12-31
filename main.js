@@ -3912,6 +3912,7 @@ window.addEventListener('resize', () => {
 ===================================== */
 
 const clock = new THREE.Clock();
+let anxietyLogElapsed = 0;
 const clockDisplayElement = document.getElementById('clock');
 let lastClockDisplayText = clockDisplayElement?.textContent ?? '';
 
@@ -3919,6 +3920,19 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
+
+    // 1초마다 현재 불안도 출력
+    if (gameStarted && !gameOver && !gameCleared) {
+        anxietyLogElapsed += delta;
+
+        if (anxietyLogElapsed >= 1) {
+            anxietyLogElapsed -= 1;
+
+            console.log(
+                `[ANXIETY] ${anxiety.toFixed(2)} / ${maxAnxiety}`
+            );
+        }
+    }
 
     // 게임 시간 진행
     if (gameStarted && !gameOver && !gameCleared) {
@@ -4151,13 +4165,11 @@ function animate() {
 
     flashlight.target.position
         .copy(camera.position)
-        .add(
-            flashlightRaycaster.ray.direction.clone()
-                .multiplyScalar(10)
-
+        .addScaledVector(
+              flashlightRaycaster.ray.direction,
+            10
         );
-
-    // 메뉴, 게임 오버, 점프스케어 오버레이가 화면을 덮을 때는
+                    // 메뉴, 게임 오버, 점프스케어 오버레이가 화면을 덮을 때는
     // 뒤쪽 3D 장면을 렌더링하지 않아 GPU 부하를 줄인다.
     if (gameStarted && !gameOver && !gameCleared && !jumpscareActive) {
         composer.render();

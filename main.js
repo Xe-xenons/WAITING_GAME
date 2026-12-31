@@ -131,9 +131,7 @@ composer.addPass(outlinePass);
 const ambient = new THREE.AmbientLight(0x263044, 0.22);
 scene.add(ambient);
 
-const moonLight = new THREE.DirectionalLight(0x8296bd, 0.65);
-moonLight.position.set(-5, 7, -3);
-scene.add(moonLight);
+
 
 // 손전등
 const flashlight = new THREE.SpotLight(
@@ -3921,6 +3919,15 @@ function animate() {
     requestAnimationFrame(animate);
 
     const delta = clock.getDelta();
+
+    // NIGHTMARE 전용 강화 손전등
+    if (selectedDifficulty === 'nightmare') {
+        flashlight.intensity = 55;
+        flashlight.distance = 55;
+    } else {
+        flashlight.intensity = 30;
+        flashlight.distance = 45;
+    }
 
     // 1초마다 현재 불안도 출력
     if (gameStarted && !gameOver && !gameCleared) {

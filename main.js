@@ -2887,6 +2887,14 @@ function updateNightmareRunner(state, delta) {
     } = state;
 
     if (!state.active) {
+        const otherSide = side === 'left' ? 'right' : 'left';
+        const other = nightmareRunnerStates[otherSide];
+
+        // 반대쪽 RUNNER가 활동 중이면 출현 대기
+        if (other.active) {
+            return;
+        }
+
         state.spawnTimer -= delta;
 
         if (state.spawnTimer <= 0) {
@@ -3923,7 +3931,7 @@ function animate() {
     // NIGHTMARE 전용 강화 손전등
     if (selectedDifficulty === 'nightmare') {
         flashlight.intensity = 55;
-        flashlight.distance = 55;
+        flashlight.distance = 70;
     } else {
         flashlight.intensity = 30;
         flashlight.distance = 45;

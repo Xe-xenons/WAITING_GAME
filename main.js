@@ -2036,8 +2036,7 @@ function completeBookEscape() {
 
     hideRunnerWarning();
 
-    // 생존했더라도 갑작스러운 조우로 불안도가 조금 상승한다.
-    anxiety = Math.min(maxAnxiety, anxiety + 15);
+    
     runnerSpawnTimer = getRunnerSpawnDelay();
 
     const messageElement = document.getElementById('message');
@@ -3486,13 +3485,7 @@ function updateWatcher(delta) {
 
     watcherIsBeingWatched = intersections.length > 0;
 
-    // 바라보는 동안 불안도 증가
-    if (watcherIsBeingWatched) {
-        anxiety = Math.min(
-            maxAnxiety,
-            anxiety + WATCHER_LOOK_ANXIETY_RATE * delta
-        );
-    }
+    
 }
 
 

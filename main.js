@@ -29,13 +29,12 @@ const renderer = new THREE.WebGLRenderer({
 });
 
 // Chromebook 우선 성능 설정: 내부 렌더링 픽셀 수와 그림자 비용을 낮춘다.
-const GAME_RENDER_PIXEL_RATIO = 0.75;
-const OUTLINE_RENDER_SCALE = 0.65;
+const GAME_RENDER_PIXEL_RATIO = 0.65;
+const OUTLINE_RENDER_SCALE = 0.5;
 
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, GAME_RENDER_PIXEL_RATIO));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 
@@ -134,8 +133,6 @@ scene.add(ambient);
 
 const moonLight = new THREE.DirectionalLight(0x8296bd, 0.65);
 moonLight.position.set(-5, 7, -3);
-moonLight.castShadow = true;
-moonLight.shadow.mapSize.set(512, 512);
 scene.add(moonLight);
 
 // 손전등
@@ -4169,7 +4166,7 @@ function animate() {
               flashlightRaycaster.ray.direction,
             10
         );
-                    // 메뉴, 게임 오버, 점프스케어 오버레이가 화면을 덮을 때는
+    // 메뉴, 게임 오버, 점프스케어 오버레이가 화면을 덮을 때는
     // 뒤쪽 3D 장면을 렌더링하지 않아 GPU 부하를 줄인다.
     if (gameStarted && !gameOver && !gameCleared && !jumpscareActive) {
         composer.render();

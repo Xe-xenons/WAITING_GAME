@@ -67,37 +67,101 @@ const anxietyPass = new ShaderPass({
     `,
 
     fragmentShader: `
-        uniform sampler2D tDiffuse;
-        uniform float anxiety;
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    uniform float strength;
+    uniform float blackout;
 
-        varying vec2 vUv;
+    varying vec2 vUv;
 
-        void main() {
-    vec4 color = texture2D(tDiffuse, vUv);
+    void main() {
+        vec2 uv = vUv;
+        vec2 center = uv - 0.5;
 
-    // 밝기와 채도 계산
-    float luminance = dot(
-        color.rgb,
-        vec3(0.299, 0.587, 0.114)
-    );
+        float radius = length(center);
+        float angle = atan(center.y, center.x);
 
-    // 불안도가 높아질수록 채도 감소
-    vec3 grayscale = vec3(luminance);
+        // 화면 전체가 뒤틀리는 회전 왜곡
+        float distortion =
+            sin(radius * 22.0 - time * 5.0) * 0.025 +
+            sin(angle * 7.0 + time * 3.0) * 0.018;
 
-    color.rgb = mix(
-        color.rgb,
-        grayscale,
-        anxiety * 0.95
-    );
+        angle += distortion * 3.0;
 
-    // 불안도가 높아질수록 점진적으로 어두워짐
-    float darkness = anxiety * 0.25;
+        // 불규칙한 화면 흔들림
+        uv.x += sin(time * 13.0 + uv.y * 35.0) * 0.009;
+        uv.y += cos(time * 11.0 + uv.x * 28.0) * 0.007;
 
-    color.rgb *= (1.0 - darkness);
+        uv.x += cos(angle) * distortion;
+        uv.y += sin(angle) * distortion;
 
-    gl_FragColor = color;
-}
-    `
+        // RGB 색수차
+        float chromatic = 0.008 * strength;
+
+        float red = texture2D(
+            tDiffuse,
+            uv + vec2(chromatic, 0.0)
+        ).r;
+
+        float green = texture2D(
+            tDiffuse,
+            uv
+        ).g;
+
+        float blue = texture2D(
+            tDiffuse,
+            uv - vec2(chromatic, 0.0)
+        ).b;
+
+        vec3 distortedColor = vec3(red, green, blue);
+
+        // 여러 방향으로 움직이는 보라색 광선
+        float beam1 = sin(
+            uv.x * 35.0 +
+            uv.y * 18.0 -
+            time * 8.0
+        );
+
+        float beam2 = sin(
+            uv.x * 17.0 -
+            uv.y * 42.0 +
+            time * 11.0
+        );
+
+        float beam3 = sin(
+            angle * 9.0 +
+            radius * 45.0 -
+            time * 7.0
+        );
+
+        float streak =
+            pow(max(beam1, 0.0), 9.0) * 0.8 +
+            pow(max(beam2, 0.0), 11.0) * 0.7 +
+            pow(max(beam3, 0.0), 8.0) * 0.6;
+
+        vec3 purple = vec3(0.65, 0.05, 1.0);
+        vec3 pink = vec3(1.0, 0.05, 0.65);
+
+        distortedColor += purple * streak * strength;
+        distortedColor += pink *
+            pow(max(sin(time * 9.0 + radius * 30.0), 0.0), 8.0)
+            * strength * 0.35;
+
+        // 화면 전체에 보라색 색조 추가
+        distortedColor *= vec3(0.85, 0.65, 1.2);
+
+        // 불규칙한 밝기 변화
+        float flicker =
+            0.88 + 0.12 * sin(time * 17.0);
+
+        distortedColor *= flicker;
+
+        // 암전
+        distortedColor *= (1.0 - blackout);
+
+        gl_FragColor = vec4(distortedColor, 1.0);
+    }
+`
 });
 
 composer.addPass(anxietyPass);
@@ -479,7 +543,7 @@ audioLoader.load(
 const greedBgm = new THREE.Audio(audioListener);
 
 audioLoader.load(
-    './SOCIETY%20NEW%20TOP%201.mp3',
+    './greed-bgm.mp3',
     (buffer) => {
         greedBgm.setBuffer(buffer);
         greedBgm.setLoop(true);
@@ -4111,7 +4175,7 @@ function animate() {
 
             if (greedBlackoutNext <= 0 && classroomLightOn) {
                 greedBlackoutActive = true;
-                greedBlackoutElapsed = 5 + Math.random() * 5;
+                greedBlackoutElapsed = 8 + Math.random() * 6;
                 greedBlackoutRestore = true;
 
                 setClassroomLights(false);
@@ -4306,7 +4370,7 @@ function animate() {
             greedNextBlackout -= delta;
 
             if (greedNextBlackout <= 0) {
-                greedBlackoutTimer = 0.25 + Math.random() * 0.45;
+                greedBlackoutTimer = 0.8 + Math.random() * 0.7;
                 greedNextBlackout = 6 + Math.random() * 9;
             }
         }

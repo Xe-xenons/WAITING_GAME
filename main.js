@@ -384,16 +384,7 @@ audioLoader.load(
         nightmareBgm.setLoop(false);
         nightmareBgm.setVolume(0.25);
 
-        nightmareBgm.onEnded(() => {
-            if (
-                selectedDifficulty === 'nightmare' &&
-                nightmareBgmStarted &&
-                !gameOver &&
-                !gameCleared
-            ) {
-                triggerGameClear();
-            }
-        });
+        
 
         // 게임 시작 전에 음악 로딩이 끝난 경우도 처리
         if (
@@ -2651,19 +2642,18 @@ function triggerGameClear() {
 
     const clockDisplay = document.getElementById('clock');
 
+    const clearTime =
+        selectedDifficulty === 'nightmare'
+            ? '3:00 AM'
+            : '6:00 AM';
+
     if (clockDisplay) {
-        clockDisplay.textContent =
-            selectedDifficulty === 'nightmare'
-                ? '2:00 AM'
-                : '6:00 AM';
+        clockDisplay.textContent = clearTime;
     }
 
     // 클리어 화면 시간 표시
     if (gameClearScreen.firstElementChild) {
-        gameClearScreen.firstElementChild.textContent =
-            selectedDifficulty === 'nightmare'
-                ? '2:00 AM'
-                : '6:00 AM';
+        gameClearScreen.firstElementChild.textContent = clearTime;
     }
 
     // 적 정지
@@ -3977,8 +3967,9 @@ function animate() {
         }
 
         if (
-            selectedDifficulty !== 'nightmare' &&
-            shiftElapsed >= SHIFT_DURATION
+            selectedDifficulty === 'nightmare'
+                ? shiftElapsed >= 180
+                : shiftElapsed >= SHIFT_DURATION
         ) {
             triggerGameClear();
         }

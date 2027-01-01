@@ -421,6 +421,21 @@ audioLoader.load(
     }
 );
 
+// GREED 전용 RUNNER 점프스케어 사운드
+const greedRunnerJumpscareAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    './assets/audio/greed-runner-jumpscare.mp3',
+    (buffer) => {
+        greedRunnerJumpscareAudio.setBuffer(buffer);
+        greedRunnerJumpscareAudio.setVolume(1.0);
+    },
+    undefined,
+    (error) => {
+        console.error('[GREED] RUNNER Jumpscare Audio Load Failed:', error);
+    }
+);
+
 // WATCHER 전용 점프스케어 사운드
 const watcherJumpscareAudio = new THREE.Audio(audioListener);
 
@@ -1690,6 +1705,14 @@ const bookEyesJumpscareSrc =
 const bookEyesJumpscarePreload = new Image();
 bookEyesJumpscarePreload.src = bookEyesJumpscareSrc;
 
+// GREED 전용 RUNNER 점프스케어
+const greedRunnerJumpscareSrc =
+    './greed-runner-jumpscare.png';
+
+// 점프스케어 이미지 사전 로딩
+const greedRunnerJumpscarePreload = new Image();
+greedRunnerJumpscarePreload.src = greedRunnerJumpscareSrc;
+
 // 기존 RUNNER 점프스케어 화면을 재사용하되, 책 이벤트에서는 눈 이미지 전용 확대 연출을 적용한다.
 const bookEyesJumpscareStyle = document.createElement('style');
 bookEyesJumpscareStyle.textContent = `
@@ -2652,7 +2675,19 @@ function triggerRunnerJumpscare() {
 
     hideRunnerWarning();
 
+    // 난이도에 따라 RUNNER 점프스케어 이미지 선택
+    runnerJumpscareImage.setAttribute(
+        'src',
+        selectedDifficulty === 'greed'
+            ? greedRunnerJumpscareSrc
+            : originalRunnerJumpscareImageSrc
+    );
+
+    // 책 이벤트 전용 스타일 제거
+    runnerJumpscareScreen.classList.remove('book-eyes-mode');
+
     // 전용 이미지 표시
+    runnerJumpscareScreen.hidden = false;
     runnerJumpscareScreen.hidden = false;
     runnerJumpscareScreen.classList.remove('active');
 
@@ -2661,13 +2696,19 @@ function triggerRunnerJumpscare() {
 
     runnerJumpscareScreen.classList.add('active');
 
-    // 점프스케어 사운드
-    if (jumpscareAudio.buffer) {
-        if (jumpscareAudio.isPlaying) {
-            jumpscareAudio.stop();
+    // 난이도별 점프스케어 사운드 선택
+    const currentRunnerJumpscareAudio =
+        selectedDifficulty === 'greed'
+            ? greedRunnerJumpscareAudio
+            : jumpscareAudio;
+
+    // 점프스케어 사운드 재생
+    if (currentRunnerJumpscareAudio.buffer) {
+        if (currentRunnerJumpscareAudio.isPlaying) {
+            currentRunnerJumpscareAudio.stop();
         }
 
-        jumpscareAudio.play();
+        currentRunnerJumpscareAudio.play();
     }
 
     // 1.2초 후 복귀
@@ -2675,8 +2716,14 @@ function triggerRunnerJumpscare() {
         runnerJumpscareScreen.classList.remove('active');
         runnerJumpscareScreen.hidden = true;
 
-        if (jumpscareAudio.isPlaying) {
-            jumpscareAudio.stop();
+        // 다음 점프스케어를 위해 기본 이미지로 복구
+        runnerJumpscareImage.setAttribute(
+            'src',
+            originalRunnerJumpscareImageSrc
+        );
+
+        if (currentRunnerJumpscareAudio.isPlaying) {
+            currentRunnerJumpscareAudio.stop();
         }
 
         // 중앙으로 복귀
@@ -2792,7 +2839,7 @@ function triggerGameClear() {
     const clockDisplay = document.getElementById('clock');
 
     const clearTime =
-        selectedDifficulty === 'nightmare'
+        ['nightmare', 'greed'].includes(selectedDifficulty)
             ? '3:00 AM'
             : '6:00 AM';
 
@@ -2828,6 +2875,25 @@ function triggerGameClear() {
 
     watcherJumpscareScreen.hidden = true;
     watcherJumpscareScreen.classList.remove('active');
+
+    // 모든 게임 사운드 정지
+    [
+        runnerAudio,
+        runnerRightAudio,
+        warningAudio,
+        jumpscareAudio,
+        greedRunnerJumpscareAudio,
+        watcherJumpscareAudio,
+        watcherApproachAudio,
+        bookWarningAudio,
+        bookCloseJumpscareAudio,
+        nightmareBgm,
+        greedBgm
+    ].forEach(audio => {
+        if (audio && audio.isPlaying) {
+            audio.stop();
+        }
+    });
 
     
 
@@ -2998,6 +3064,10 @@ function triggerGameOver() {
     if (runnerAudio.isPlaying) runnerAudio.stop();
     if (warningAudio.isPlaying) warningAudio.stop();
     if (jumpscareAudio.isPlaying) jumpscareAudio.stop();
+
+    if (greedRunnerJumpscareAudio.isPlaying) {
+        greedRunnerJumpscareAudio.stop();
+    }
 
     if (watcherJumpscareAudio.isPlaying) {
         watcherJumpscareAudio.stop();
@@ -4215,7 +4285,7 @@ function animate() {
         }
 
         if (
-            selectedDifficulty === 'nightmare'
+            ['nightmare', 'greed'].includes(selectedDifficulty)
                 ? shiftElapsed >= 180
                 : shiftElapsed >= SHIFT_DURATION
         ) {

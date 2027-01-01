@@ -2638,7 +2638,7 @@ function spawnNightmareRunner(state) {
     }
 }
 
-function triggerRunnerJumpscare() {
+async function triggerRunnerJumpscare() {
     if (jumpscareActive) return;
 
     jumpscareActive = true;
@@ -2675,13 +2675,20 @@ function triggerRunnerJumpscare() {
 
     hideRunnerWarning();
 
+    // GREED 이미지가 완전히 디코딩될 때까지 대기
+    if (selectedDifficulty === 'greed') {
+        try {
+            await greedRunnerJumpscarePreload.decode();
+        } catch (error) {
+            console.error('[GREED] Jumpscare image decode failed:', error);
+        }
+    }
+
     // 난이도에 따라 RUNNER 점프스케어 이미지 선택
-    runnerJumpscareImage.setAttribute(
-        'src',
+    runnerJumpscareImage.src =
         selectedDifficulty === 'greed'
             ? greedRunnerJumpscareSrc
-            : originalRunnerJumpscareImageSrc
-    );
+            : originalRunnerJumpscareImageSrc;
 
     // 책 이벤트 전용 스타일 제거
     runnerJumpscareScreen.classList.remove('book-eyes-mode');

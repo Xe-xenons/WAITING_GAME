@@ -2635,7 +2635,7 @@ function spawnNightmareRunner(state) {
 
     state.active = true;
     state.retreating = false;
-    state.distance = 27;
+    state.distance = 32;
     state.warningShown = false;
 
     // GREED 전용 출현 경고
@@ -2651,7 +2651,7 @@ function spawnNightmareRunner(state) {
     }
 
     state.model.position.set(
-        state.side === 'left' ? -27 : 27,
+        state.side === 'left' ? -32 : 32,
         0,
         1.5
     );

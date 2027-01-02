@@ -622,7 +622,7 @@ const DIFFICULTIES = {
     greed: {
         name: 'GREED',
         recovery: 0.5,
-        anxietyRate: 4.5,
+        anxietyRate: 7.5,
         enemyInterval: 0.5
     }
 };
@@ -2755,7 +2755,13 @@ async function triggerRunnerJumpscare() {
         cameraMoving = false;
 
         // 불안도 증가
-        anxiety = Math.min(maxAnxiety, anxiety + 25);
+        const runnerAnxietyIncrease =
+            selectedDifficulty === 'greed' ? 45 : 25;
+
+        anxiety = Math.min(
+            maxAnxiety,
+            anxiety + runnerAnxietyIncrease
+        );
 
         runnerSpawnTimer = getRunnerSpawnDelay();
 
@@ -3229,10 +3235,15 @@ function updateNightmareRunner(state, delta) {
     }
 
     // 접근
+    const currentRunnerSpeed =
+        selectedDifficulty === 'greed'
+            ? 15
+            : RUNNER_SPEED;
+
     if (state.distance > RUNNER_DOOR_DISTANCE) {
         state.distance = Math.max(
             RUNNER_DOOR_DISTANCE,
-            state.distance - RUNNER_SPEED * delta
+            state.distance - currentRunnerSpeed * delta
         );
     }
 

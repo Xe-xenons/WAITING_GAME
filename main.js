@@ -436,6 +436,22 @@ audioLoader.load(
     }
 );
 
+// GREED 전용 RUNNER 출현 경고 사운드
+const greedRunnerWarningAudio = new THREE.Audio(audioListener);
+
+audioLoader.load(
+    'assets/audio/greed-runner-warning.mp3',
+    (buffer) => {
+        greedRunnerWarningAudio.setBuffer(buffer);
+        greedRunnerWarningAudio.setVolume(1.0);
+        console.log('[GREED] RUNNER Warning Audio Loaded');
+    },
+    undefined,
+    (error) => {
+        console.error('[GREED] RUNNER Warning Audio Load Failed:', error);
+    }
+);
+
 // WATCHER 전용 점프스케어 사운드
 const watcherJumpscareAudio = new THREE.Audio(audioListener);
 
@@ -2622,6 +2638,18 @@ function spawnNightmareRunner(state) {
     state.distance = 27;
     state.warningShown = false;
 
+    // GREED 전용 출현 경고
+    if (
+        selectedDifficulty === 'greed' &&
+        greedRunnerWarningAudio.buffer
+    ) {
+        if (greedRunnerWarningAudio.isPlaying) {
+            greedRunnerWarningAudio.stop();
+        }
+
+        greedRunnerWarningAudio.play();
+    }
+
     state.model.position.set(
         state.side === 'left' ? -27 : 27,
         0,
@@ -2901,7 +2929,8 @@ function triggerGameClear() {
         bookWarningAudio,
         bookCloseJumpscareAudio,
         nightmareBgm,
-        greedBgm
+        greedBgm,
+        greedRunnerWarningAudio,
     ].forEach(audio => {
         if (audio && audio.isPlaying) {
             audio.stop();
@@ -3080,6 +3109,10 @@ function triggerGameOver() {
 
     if (greedRunnerJumpscareAudio.isPlaying) {
         greedRunnerJumpscareAudio.stop();
+    }
+
+    if (greedRunnerWarningAudio.isPlaying) {
+        greedRunnerWarningAudio.stop();
     }
 
     if (watcherJumpscareAudio.isPlaying) {
@@ -3865,6 +3898,8 @@ function updateFlashlightAim(event) {
         -(y * 2 - 1)
     );
 }
+
+
 
 window.addEventListener('pointermove', (event) => {
     if (!gameStarted || cameraMoving || jumpscareActive) return;
